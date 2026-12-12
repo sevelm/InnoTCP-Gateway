@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Anmelden · InnoTCP-Gateway</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/login.js" defer></script>
+</head>
+<body class="login-page">
+  <main class="login-box">
+    <h1 class="login-brand"><span class="brand-mark"><img src="/innologo.svg" alt=""></span><span>InnoTCP-Gateway</span></h1>
+    <form method="post" action="/login">
+      <label for="username" class="login-input-row">
+        <img src="/login_user.png" alt=""><span class="sr-only">Benutzername</span>
+        <input type="text" id="username" name="username" value="admin" required maxlength="32"
+               placeholder="Benutzername" autocomplete="username" autofocus>
+      </label>
+      <label for="password" class="login-input-row">
+        <img src="/login_lock.png" alt=""><span class="sr-only">Passwort</span>
+        <input type="password" id="password" name="password" required maxlength="32"
+               placeholder="Passwort" autocomplete="current-password">
+      </label>
+      <p class="message" id="login-error" role="alert"></p>
+      <button type="submit">Anmelden</button>
+    </form>
+  </main>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>System · InnoTCP-Gateway</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/common.js" defer></script>
+  <script src="/system.js" defer></script>
+</head>
+<body class="app">
+  <aside class="sidebar" id="navbar" aria-label="Seitennavigation"></aside>
+  <main class="main-content" aria-label="System">
+    <h1>System</h1>
+    <section class="container" aria-labelledby="ui-heading">
+      <h2 id="ui-heading">Web-UI Firmware Update</h2>
+      <dl class="version-table">
+        <div><dt>Installiert</dt><dd id="ui-current">–</dd></div>
+        <div><dt>Veröffentlicht</dt><dd><span id="ui-latest">–</span>
+          <a id="ui-download" href="https://github.com/sevelm/InnoTCP-Gateway/releases"
+             target="_blank" rel="noopener noreferrer">Download</a></dd></div>
+      </dl>
+      <form class="update-form" data-update="ui">
+        <label for="ui-file">Datei</label>
+        <input id="ui-file" type="file" accept=".bin" required>
+        <button type="submit">Update</button>
+      </form>
+      <progress id="ui-progress" max="100" value="0" aria-label="Übertragungsfortschritt" hidden></progress>
+      <p class="message" id="ui-message" role="status"></p>
+    </section>
+    <section class="container" aria-labelledby="main-heading">
+      <h2 id="main-heading">Main Firmware Update</h2>
+      <dl class="version-table">
+        <div><dt>Installiert</dt><dd id="main-current">–</dd></div>
+        <div><dt>Veröffentlicht</dt><dd><span id="main-latest">–</span>
+          <a id="main-download" href="https://github.com/sevelm/InnoTCP-Gateway/releases"
+             target="_blank" rel="noopener noreferrer">Download</a></dd></div>
+      </dl>
+      <form class="update-form" data-update="main">
+        <label for="main-file">Datei</label>
+        <input id="main-file" type="file" accept=".bin" required>
+        <button type="submit">Update</button>
+      </form>
+      <progress id="main-progress" max="100" value="0" aria-label="Übertragungsfortschritt" hidden></progress>
+      <p class="message" id="main-message" role="status"></p>
+    </section>
+
+    <section class="container" id="device" aria-labelledby="device-heading">
+      <h2 id="device-heading">Device</h2>
+      <div class="device-layout">
+        <div>
+          <h3>Allgemein</h3>
+          <form id="device-name-form" data-endpoint="/api/device/name">
+            <div class="fields">
+              <label for="device-name">Device-Name</label>
+              <input type="text" id="device-name" name="name" maxlength="32" required>
+            </div>
+            <div class="actions"><button type="submit" disabled>Speichern</button></div>
+            <p class="message" role="status"></p>
+          </form>
+
+          <h3>Webanmeldung</h3>
+          <form id="device-password-form" data-endpoint="/api/device/password">
+            <div class="fields">
+              <label for="device-password">Neues Passwort</label>
+              <input type="password" id="device-password" name="password" minlength="8" maxlength="32"
+                     autocomplete="new-password" required>
+              <label for="device-password-confirm">Bestätigen</label>
+              <input type="password" id="device-password-confirm" name="confirm" minlength="8" maxlength="32"
+                     autocomplete="new-password" required>
+            </div>
+            <div class="actions"><button type="submit">Passwort speichern</button></div>
+            <p class="message" role="status"></p>
+          </form>
+        </div>
+
+        <div>
+          <h3>Zeit</h3>
+          <dl class="inline-status">
+            <div><dt>Aktuell</dt><dd id="device-current-time">–</dd></div>
+            <div><dt>Zeitzone</dt><dd>MEZ / MESZ</dd></div>
+          </dl>
+          <form id="device-time-form" data-endpoint="/api/device/time">
+            <div class="fields">
+              <label for="device-date-time">Datum / Uhrzeit</label>
+              <input id="device-date-time" name="local" type="datetime-local" step="1"
+                     min="2024-01-01T00:00:00" max="2037-12-31T23:59:59" required>
+            </div>
+            <div class="actions">
+              <button type="submit">Zeit speichern</button>
+              <button type="button" id="use-pc-time" class="secondary">PC-Zeit übernehmen</button>
+            </div>
+            <p class="message" role="status"></p>
+          </form>
+
+          <h3>Hardware</h3>
+          <dl class="status-table">
+            <div><dt>Board</dt><dd id="device-board">–</dd></div>
+            <div><dt>Chip</dt><dd id="device-chip">–</dd></div>
+            <div><dt>Flash</dt><dd id="device-flash">–</dd></div>
+          </dl>
+
+          <h3>Service</h3>
+          <div class="actions">
+            <button type="button" id="reboot-device" class="secondary">Neustart</button>
+            <a href="/recovery">Web-UI wiederherstellen</a>
+          </div>
+          <p class="message" id="reboot-status" role="status"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

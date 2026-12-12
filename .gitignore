@@ -1,0 +1,9 @@
+.pio/
+/build/
+/Erstaufnahme/
+/.vscode/.browse.c_cpp.db*
+/.vscode/c_cpp_properties.json
+/.vscode/launch.json
+/data/ui_version.txt
+/include/wifi_config.local.hpp
+__pycache__/

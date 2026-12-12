@@ -1,0 +1,38 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Alles bauen",
+            "dependsOrder": "sequence",
+            "dependsOn": [
+                "Build Firmware",
+                "Build Web-UI"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Build Firmware",
+            "type": "process",
+            "command": "${userHome}/.platformio/penv/Scripts/platformio.exe",
+            "args": ["run", "-e", "canopus"],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": ["$platformio"]
+        },
+        {
+            "label": "Build Web-UI",
+            "type": "process",
+            "command": "${userHome}/.platformio/penv/Scripts/platformio.exe",
+            "args": ["run", "-e", "canopus", "-t", "buildfs"],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": ["$platformio"]
+        }
+    ]
+}

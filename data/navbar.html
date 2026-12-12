@@ -1,0 +1,25 @@
+<a href="/" class="brand">
+  <span class="brand-mark"><img src="/innologo.svg" alt=""></span>
+  <span>InnoTCP-Gateway</span>
+</a>
+<nav aria-label="Hauptnavigation">
+  <a class="nav-item" href="/" data-nav="home">
+    <img src="/dashboard.png" alt=""><span>Home</span>
+  </a>
+  <a class="nav-item" href="/network.html" data-nav="network">
+    <img src="/computer.png" alt=""><span>Netzwerk</span>
+  </a>
+  <a class="nav-item" href="/system.html" data-nav="system">
+    <img src="/settings.png" alt=""><span>System</span>
+  </a>
+  <a class="nav-item" href="/system.html#device" data-nav="device">
+    <img src="/interface.png" alt=""><span>Device</span>
+  </a>
+</nav>
+<div class="sidebar-footer">
+  <span id="connection-status" class="connection-status" role="status" hidden>Verbindung unterbrochen</span>
+  <span id="sidebar-device" class="sidebar-device" hidden></span>
+  <form method="post" action="/logout">
+    <button class="nav-item logout" type="submit"><img src="/close.png" alt=""><span>Abmelden</span></button>
+  </form>
+</div>
