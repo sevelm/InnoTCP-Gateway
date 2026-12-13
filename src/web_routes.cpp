@@ -33,27 +33,40 @@ const char *const requiredUiFiles[] = {
 };
 
 const char recoveryPage[] PROGMEM = R"HTML(
-<!doctype html><html lang="de"><meta charset="utf-8">
+<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Web-UI wiederherstellen</title>
+<title>Recover Web-UI</title>
 <style>
 body{font:16px system-ui;color:#162e30;background:#eff5f5;margin:0;padding:2rem}
 main{max-width:38rem;background:white;padding:1.5rem;margin:auto;border-radius:.5rem}
 button,input,progress{font:inherit;margin:.5rem 0}
 button{display:block;color:white;background:#12675f;border:0;border-radius:.3rem;padding:.65rem}
+.file-input{position:absolute;width:1px;height:1px;opacity:0}
+.file-button{display:inline-block;border:1px solid #cddcdb;border-radius:.3rem;padding:.35rem .6rem;cursor:pointer}
+.file-input:focus-visible + label{outline:2px solid #12675f}
 </style>
-<main><h1>Web-UI wiederherstellen</h1>
-<p>Wähle die Datei UI_InnoTCPGateway_Fw_&lt;Version&gt;.bin für dieses Gerät.</p>
-<form id="recovery-form"><input id="image" type="file" accept=".bin" required>
-<button>Web-UI installieren</button></form>
+<main><h1>Recover Web-UI</h1>
+<p>Choose the UI_InnoTCPGateway_Fw_&lt;Version&gt;.bin file for this device.</p>
+<form id="recovery-form">
+<input id="image" class="file-input" type="file" accept=".bin" aria-describedby="image-name">
+<label for="image" class="file-button">Choose File</label> <span id="image-name">No file chosen</span>
+<button>Install Web-UI</button></form>
 <progress id="progress" max="100" value="0" hidden></progress>
-<p id="message" role="status"></p><form action="/logout" method="post"><button>Abmelden</button></form></main>
+<p id="message" role="status"></p></main>
 <script>
 const form = document.getElementById("recovery-form");
 const message = document.getElementById("message");
+const image = document.getElementById("image");
+image.addEventListener("change", () => {
+    document.getElementById("image-name").textContent = image.files[0]?.name || "No file chosen";
+});
 form.addEventListener("submit", event => {
     event.preventDefault();
-    const file = document.getElementById("image").files[0];
+    const file = image.files[0];
+    if (!file) {
+        message.textContent = "Choose a Web-UI image.";
+        return;
+    }
     const button = form.querySelector("button");
     const progress = document.getElementById("progress");
     const upload = new XMLHttpRequest();
@@ -63,12 +76,12 @@ form.addEventListener("submit", event => {
     button.disabled = true;
     progress.hidden = false;
     progress.value = 0;
-    message.textContent = "Übertragung läuft …";
+    message.textContent = "Uploading image...";
     upload.upload.onprogress = event => {
         if (event.lengthComputable) progress.value = 100 * event.loaded / event.total;
     };
     upload.onerror = () => {
-        message.textContent = "Verbindung unterbrochen. Der Upload kann wiederholt werden.";
+        message.textContent = "The connection was interrupted. Retry the upload.";
         button.disabled = false;
     };
     upload.onload = () => {
@@ -76,12 +89,12 @@ form.addEventListener("submit", event => {
             location.assign("/login.html");
         } else if (upload.status === 200) {
             const result = JSON.parse(upload.responseText);
-            message.textContent = "Image installiert. Warte auf den Neustart …";
+            message.textContent = "Image installed. Waiting for the restart...";
             let tries = 0;
             const poll = setInterval(async () => {
                 if (++tries >= 30) {
                     clearInterval(poll);
-                    message.textContent = "Neustart noch nicht bestätigt. Bitte Seite neu laden.";
+                    message.textContent = "Restart not confirmed. Reload this page.";
                     return;
                 }
                 try {
@@ -90,13 +103,13 @@ form.addEventListener("submit", event => {
                     clearInterval(poll);
                     if (state.uiReady && state.uiVersion === result.version) location.assign("/");
                     else {
-                        message.textContent = "Die erwartete Weboberfläche wurde nicht gefunden.";
+                        message.textContent = "The expected Web-UI version was not found.";
                         button.disabled = false;
                     }
                 } catch {}
             }, 2000);
         } else {
-            message.textContent = upload.responseText || "Update fehlgeschlagen.";
+            message.textContent = upload.responseText || "Update failed.";
             button.disabled = false;
         }
     };
@@ -191,23 +204,23 @@ void saveDeviceName(AsyncWebServerRequest *request) {
     String name = formValue(request, "name");
     name.trim();
     if (name.isEmpty() || name.length() > 32) {
-        request->send(400, textType, "Der Gerätename muss 1 bis 32 Bytes lang sein.");
+        request->send(400, textType, "The device name must be 1 to 32 bytes long.");
         return;
     }
     for (unsigned int index = 0; index < name.length(); ++index) {
         const auto character = static_cast<unsigned char>(name[index]);
         if (character < 32 || character == 127) {
-            request->send(400, textType, "Der Gerätename enthält ein Steuerzeichen.");
+            request->send(400, textType, "The device name contains a control character.");
             return;
         }
     }
     Preferences preferences;
     if (!preferences.begin("gateway") || preferences.putString("device_name", name) != name.length()) {
-        request->send(500, textType, "Der Gerätename konnte nicht gespeichert werden.");
+        request->send(500, textType, "The device name could not be saved.");
         return;
     }
     deviceName = name;
-    request->send(200, textType, "Gerätename gespeichert.");
+    request->send(200, textType, "Device name saved.");
 }
 
 time_t parseDeviceTime(AsyncWebServerRequest *request) {
@@ -243,18 +256,18 @@ void saveDeviceTime(AsyncWebServerRequest *request) {
     }
     const time_t seconds = parseDeviceTime(request);
     if (seconds == 0) {
-        request->send(400, textType, "Bitte ein gültiges Datum und eine Uhrzeit eingeben.");
+        request->send(400, textType, "Enter a valid date and time.");
         return;
     }
     const timeval newTime{seconds, 0};
     if (settimeofday(&newTime, nullptr) != 0) {
-        request->send(500, textType, "Die Gerätezeit konnte nicht gesetzt werden.");
+        request->send(500, textType, "The device time could not be set.");
         return;
     }
     if (sntp_enabled()) {
         sntp_stop();
     }
-    request->send(200, textType, "Gerätezeit gesetzt.");
+    request->send(200, textType, "Device time set.");
 }
 
 void registerPages() {
@@ -267,9 +280,6 @@ void registerPages() {
             serveProtectedPage(request, page);
         });
     }
-    server.on("/device.html", HTTP_GET, [](AsyncWebServerRequest *request) {
-        redirect(request, hasWebSession(request) ? "/system.html#device" : "/login.html");
-    });
     server.on("/recovery", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (!hasWebSession(request)) {
             redirect(request, "/login.html");
@@ -286,9 +296,9 @@ void registerPages() {
         {"/login.js", "application/javascript"}, {"/network.js", "application/javascript"},
         {"/system.js", "application/javascript"}, {"/innologo.svg", "image/svg+xml"},
         {"/dashboard.png", "image/png"}, {"/computer.png", "image/png"},
-        {"/interface.png", "image/png"}, {"/settings.png", "image/png"},
+        {"/settings.png", "image/png"},
         {"/login_user.png", "image/png"}, {"/login_lock.png", "image/png"},
-        {"/close.png", "image/png"}, {"/favicon.ico", "image/x-icon"}
+        {"/favicon.ico", "image/x-icon"}
     };
     for (const Asset &asset : assets) {
         server.on(asset.path, HTTP_GET, [asset](AsyncWebServerRequest *request) {
@@ -321,15 +331,15 @@ bool allowWebChange(AsyncWebServerRequest *request) {
         return false;
     }
     if (!sameWebOrigin(request)) {
-        request->send(403, textType, "Nur Anfragen von der Gateway-Oberfläche sind zulässig.");
+        request->send(403, textType, "Only requests from the gateway web interface are allowed.");
         return false;
     }
     if (request->contentLength() > 4096) {
-        request->send(413, textType, "Die Anfrage ist zu groß.");
+        request->send(413, textType, "The request is too large.");
         return false;
     }
     if (restartPending() || updateInProgress()) {
-        request->send(409, textType, "Ein Update oder Neustart läuft bereits.");
+        request->send(409, textType, "An update or restart is already in progress.");
         return false;
     }
     return true;
@@ -419,7 +429,7 @@ void A_Task_Web(void *) {
     if (mountWebUi()) {
         Serial.printf("Web-UI %s\n", uiVersion.c_str());
     } else {
-        Serial.println("Web-UI fehlt oder ist veraltet. Wiederherstellung unter /recovery.");
+        Serial.println("Web-UI is missing or outdated. Use /recovery.");
     }
 
     registerAuthRoutes(server);
@@ -438,7 +448,7 @@ void A_Task_Web(void *) {
     server.on("/api/device/time", HTTP_POST, saveDeviceTime);
     server.on("/api/device/reboot", HTTP_POST, [](AsyncWebServerRequest *request) {
         if (allowWebChange(request)) {
-            sendRestartResponse(request, "Gerät wird neu gestartet.");
+            sendRestartResponse(request, "The device is restarting.");
         }
     });
     server.begin();

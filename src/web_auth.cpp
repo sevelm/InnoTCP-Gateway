@@ -34,21 +34,21 @@ unsigned int failedLogins = 0;
 uint32_t blockedUntil = 0;
 
 const char fallbackLogin[] PROGMEM = R"HTML(
-<!doctype html><html lang="de"><meta charset="utf-8">
+<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>InnoTCP-Gateway Anmeldung</title>
+<title>InnoTCP-Gateway Login</title>
 <style>
 body{font:16px system-ui;background:#163639;display:grid;place-items:center;min-height:100vh;margin:0}
 main{width:min(360px,calc(100% - 3rem));background:#fff;padding:1.5rem;border-radius:.5rem}
 input,button{box-sizing:border-box;display:block;width:100%;margin:.5rem 0;padding:.6rem;font:inherit}
 button{color:white;background:#12675f;border:0;border-radius:.3rem}
 </style>
-<main><h1>InnoTCP-Gateway</h1><p>Für die Anmeldung zur Web-UI-Wiederherstellung.</p>
-<p id="error" role="alert" hidden>Anmeldung fehlgeschlagen. Bitte erneut versuchen.</p>
+<main><h1>InnoTCP-Gateway</h1><p>Log in to recover the Web UI.</p>
+<p id="error" role="alert" hidden>Login failed. Please try again.</p>
 <form method="post" action="/login">
-<label>Benutzername<input name="username" value="admin" required autocomplete="username"></label>
-<label>Passwort<input name="password" type="password" required autocomplete="current-password"></label>
-<button>Anmelden</button></form></main>
+<label>Username<input name="username" value="admin" required autocomplete="username"></label>
+<label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+<button>Login</button></form></main>
 <script>document.getElementById('error').hidden = !location.search;</script></html>
 )HTML";
 
@@ -168,7 +168,7 @@ void showLogin(AsyncWebServerRequest *request) {
 void handleLogin(AsyncWebServerRequest *request) {
     const uint32_t now = millis();
     if (!sameWebOrigin(request) || request->contentLength() > 1024) {
-        request->send(400, "text/plain", "Ungültige Anmeldung.");
+        request->send(400, "text/plain", "Invalid login request.");
         return;
     }
     if (blockedUntil != 0 && static_cast<int32_t>(blockedUntil - now) > 0) {
@@ -202,7 +202,7 @@ void handlePasswordChange(AsyncWebServerRequest *request) {
     if (password.length() < 8 || password.length() > 32 ||
         password != formValue(request, "confirm")) {
         request->send(400, "text/plain; charset=utf-8",
-                      "Die Passwörter müssen übereinstimmen und 8 bis 32 Bytes lang sein.");
+                      "Passwords must match and be 8 to 32 bytes long.");
         return;
     }
 
@@ -212,7 +212,7 @@ void handlePasswordChange(AsyncWebServerRequest *request) {
     if (!deriveDigest(password, replacement.salt, sizeof(replacement.salt), replacement.digest) ||
         !preferences.begin("gateway") ||
         preferences.putBytes("webpass_v1", &replacement, sizeof(replacement)) != sizeof(replacement)) {
-        request->send(500, "text/plain; charset=utf-8", "Das Passwort konnte nicht gespeichert werden.");
+        request->send(500, "text/plain; charset=utf-8", "The password could not be saved.");
         return;
     }
 
@@ -222,7 +222,7 @@ void handlePasswordChange(AsyncWebServerRequest *request) {
         session = {};
     }
     auto *response = request->beginResponse(200, "text/plain; charset=utf-8",
-                                             "Passwort gespeichert. Bitte erneut anmelden.");
+                                             "Password saved. Please log in again.");
     response->addHeader("Set-Cookie", "ITGSESSION=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
     response->addHeader("Cache-Control", "no-store");
     request->send(response);
@@ -237,7 +237,7 @@ bool requireWebSession(AsyncWebServerRequest *request) {
     if (hasWebSession(request)) {
         return true;
     }
-    request->send(401, "text/plain; charset=utf-8", "Anmeldung erforderlich.");
+    request->send(401, "text/plain; charset=utf-8", "Login required.");
     return false;
 }
 

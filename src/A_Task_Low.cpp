@@ -1,9 +1,11 @@
 #include <Arduino.h>
+#include <WiFi.h>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
 #include "A_Task_Low.hpp"
+#include "ethernet_bridge.hpp"
 #include "network_manager.hpp"
 
 namespace {
@@ -28,10 +30,18 @@ void A_Task_Low(void *) {
             wifiState = status.wifiConnected ? "verbunden" : "keine Verbindung";
         }
 
-        ESP_LOGI(logTag, "ETH IP : " IPSTR " (%s)",
-                 IP2STR(&status.ethernetIp), ethernetState(status));
+        if (getNetworkSettings().bridgeEnabled) {
+            ESP_LOGI(logTag, "ETH bridge: %s (%u learned IPv4 clients)",
+                     bridgeStatusText(status), bridgeClientCount());
+        } else {
+            ESP_LOGI(logTag, "ETH IP : " IPSTR " (%s)",
+                     IP2STR(&status.ethernetIp), ethernetState(status));
+        }
         ESP_LOGI(logTag, "WIFI IP: " IPSTR " (%s)",
                  IP2STR(&status.wifiIp), wifiState);
+        if (getNetworkSettings().apEnabled) {
+            ESP_LOGI(logTag, "AP IP  : %s", WiFi.softAPIP().toString().c_str());
+        }
 
         vTaskDelay(pdMS_TO_TICKS(3000));
     }

@@ -5,6 +5,7 @@
 #include <WiFi.h>
 #include <esp_netif.h>
 
+#include "ethernet_bridge.hpp"
 #include "hardware_profile.hpp"
 
 #if __has_include("wifi_config.local.hpp")
@@ -16,7 +17,8 @@
 
 namespace {
 constexpr char hostname[] = "innotcp-gateway";
-constexpr char settingsKey[] = "network_v1";
+constexpr char settingsKey[] = "network_v2";
+constexpr char legacyKey[] = "network_v1";
 NetworkSettings networkSettings;
 bool ethernetStarted = false;
 
@@ -26,11 +28,25 @@ void loadNetworkSettings() {
     networkSettings.wlanEnabled = networkSettings.ssid[0] != '\0';
 
     Preferences preferences;
+    if (!preferences.begin("gateway")) {
+        return;
+    }
     NetworkSettings stored;
-    if (preferences.begin("gateway") && preferences.isKey(settingsKey) &&
+    if (preferences.isKey(settingsKey) &&
         preferences.getBytesLength(settingsKey) == sizeof(stored) &&
         preferences.getBytes(settingsKey, &stored, sizeof(stored)) == sizeof(stored)) {
         networkSettings = stored;
+    } else {
+        NetworkSettingsV1 legacy;
+        if (preferences.isKey(legacyKey) &&
+            preferences.getBytesLength(legacyKey) == sizeof(legacy) &&
+            preferences.getBytes(legacyKey, &legacy, sizeof(legacy)) == sizeof(legacy)) {
+            static_cast<NetworkSettingsV1 &>(networkSettings) = legacy;
+            networkSettings.bridgeEnabled = false;
+        }
+    }
+    if (!networkSettings.wlanEnabled) {
+        networkSettings.bridgeEnabled = false;
     }
 }
 
@@ -46,7 +62,9 @@ esp_ip4_addr_t readIPv4(const char *interfaceKey) {
 void handleNetworkEvent(WiFiEvent_t event) {
     switch (event) {
         case ARDUINO_EVENT_ETH_START:
-            ETH.setHostname(hostname);
+            if (!networkSettings.bridgeEnabled) {
+                ETH.setHostname(hostname);
+            }
             break;
         case ARDUINO_EVENT_ETH_CONNECTED:
             Serial.println("LAN: Link aktiv");
@@ -80,9 +98,13 @@ void startWireless() {
     }
 
     if (networkSettings.apEnabled) {
-        if (WiFi.softAP(networkSettings.apSsid, networkSettings.apPassword)) {
+        const IPAddress apAddress(10, 10, 10, 11);
+        const char *password = networkSettings.apPassword[0] ? networkSettings.apPassword : nullptr;
+        if (WiFi.softAPConfig(apAddress, apAddress, IPAddress(255, 255, 255, 0)) &&
+            WiFi.softAP(networkSettings.apSsid, password)) {
             Serial.printf("WLAN-AP: http://%s/\n", WiFi.softAPIP().toString().c_str());
         } else {
+            WiFi.enableAP(false);
             Serial.println("WLAN-AP: Start fehlgeschlagen");
         }
     }
@@ -90,6 +112,9 @@ void startWireless() {
     if (networkSettings.wlanEnabled) {
         WiFi.setHostname(hostname);
         WiFi.setAutoReconnect(true);
+        if (networkSettings.bridgeEnabled) {
+            WiFi.setSleep(false);
+        }
         const auto &settings = networkSettings.wlan;
         if (settings.useStatic &&
             !WiFi.config(IPAddress(settings.address), IPAddress(settings.gateway),
@@ -116,7 +141,7 @@ NetworkStatus getNetworkStatus() {
     NetworkStatus status{};
     status.ethernetStarted = ethernetStarted;
     status.ethernetLinked = ethernetStarted && ETH.linkUp();
-    if (status.ethernetLinked) {
+    if (status.ethernetLinked && !networkSettings.bridgeEnabled) {
         status.ethernetIp = readIPv4("ETH_DEF");
     }
 
@@ -136,6 +161,14 @@ void startNetwork() {
     pinMode(Hardware::ethernetEnablePin, OUTPUT);
     digitalWrite(Hardware::ethernetEnablePin, HIGH);
     delay(1000);
+
+    if (networkSettings.bridgeEnabled) {
+        ethernetStarted = startEthernetBridge();
+        if (!ethernetStarted) {
+            Serial.println("LAN: Bridge initialization failed");
+        }
+        return;
+    }
 
     ethernetStarted = ETH.begin(Hardware::ethernetPhyAddress, -1, Hardware::ethernetMdcPin,
                                 Hardware::ethernetMdioPin, Hardware::ethernetPhyType,

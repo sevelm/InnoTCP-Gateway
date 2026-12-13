@@ -42,15 +42,15 @@ void startUpload(AsyncWebServerRequest *request, uint8_t *data, size_t total, bo
     request->_tempObject = result;
 
     if (!hasWebSession(request)) {
-        *result = {401, "Anmeldung erforderlich.", 0};
+        *result = {401, "Login required.", 0};
         return;
     }
     if (!sameWebOrigin(request)) {
-        *result = {403, "Ungültige Herkunft der Update-Anfrage.", 0};
+        *result = {403, "Invalid update request origin.", 0};
         return;
     }
     if (restartPending() || updateInProgress()) {
-        *result = {409, "Ein Update oder Neustart läuft bereits.", 0};
+        *result = {409, "An update or restart is already in progress.", 0};
         return;
     }
 
@@ -60,13 +60,13 @@ void startUpload(AsyncWebServerRequest *request, uint8_t *data, size_t total, bo
     if (request->contentType() != "application/octet-stream" ||
         !filename.startsWith(prefix) || !filename.endsWith(".bin") ||
         filename.length() <= prefix.length() + 4) {
-        *result = {400, "Bitte ein passendes InnoTCP-Gateway-Abbild auswählen.", 0};
+        *result = {400, "Select a matching InnoTCP-Gateway image.", 0};
         return;
     }
 
     String version = filename.substring(prefix.length(), filename.length() - 4);
     if (!validFirmwareVersion(version)) {
-        *result = {400, "Ungültiger Versionsname im Dateinamen.", 0};
+        *result = {400, "Invalid version in the filename.", 0};
         return;
     }
 
@@ -76,13 +76,13 @@ void startUpload(AsyncWebServerRequest *request, uint8_t *data, size_t total, bo
     if (partition == nullptr || total == 0 || total != request->contentLength() ||
         total > partition->size || (ui && total != partition->size) ||
         (!ui && data[0] != ESP_IMAGE_HEADER_MAGIC)) {
-        *result = {400, "Das Abbild passt nicht zur Zielpartition oder zum Update-Typ.", 0};
+        *result = {400, "The image does not match the target partition or update type.", 0};
         return;
     }
 
     if (!Update.begin(total, ui ? U_SPIFFS : U_FLASH)) {
         Serial.printf("Update.begin: %s\n", Update.errorString());
-        *result = {500, "Der Flash-Vorgang konnte nicht gestartet werden.", 0};
+        *result = {500, "The flash operation could not be started.", 0};
         return;
     }
 
@@ -107,7 +107,7 @@ void writeUpload(AsyncWebServerRequest *request, uint8_t *data,
     if (index != result->written || index > total || length > total - index ||
         Update.write(data, length) != length) {
         Serial.printf("Update.write: %s\n", Update.errorString());
-        *result = {500, "Fehler beim Schreiben des Abbilds. Bitte den Upload wiederholen.", 0};
+        *result = {500, "The image could not be written. Retry the upload.", 0};
         releaseUpload(request);
         return;
     }
@@ -118,7 +118,7 @@ void finishUpload(AsyncWebServerRequest *request, bool ui) {
     constexpr char textType[] = "text/plain; charset=utf-8";
     const auto *result = static_cast<const UploadResult *>(request->_tempObject);
     if (result == nullptr) {
-        request->send(400, textType, "Es wurde kein Abbild übertragen.");
+        request->send(400, textType, "No image was uploaded.");
         return;
     }
     if (result->status != 0) {
@@ -128,7 +128,7 @@ void finishUpload(AsyncWebServerRequest *request, bool ui) {
     if (uploadOwner != request || result->written != request->contentLength() || !Update.end()) {
         Serial.printf("Update.end: %s\n", Update.errorString());
         releaseUpload(request);
-        request->send(500, textType, "Das Update konnte nicht abgeschlossen werden.");
+        request->send(500, textType, "The update could not be completed.");
         return;
     }
 
@@ -136,13 +136,13 @@ void finishUpload(AsyncWebServerRequest *request, bool ui) {
     releaseUpload(request);
     if (ui && webUiVersion() != installedVersion) {
         unmountWebUi();
-        request->send(422, textType, "Das SPIFFS-Abbild ist unvollständig oder hat eine andere Version. Bitte /recovery öffnen.");
+        request->send(422, textType, "The SPIFFS image is incomplete or has a different version. Open /recovery to retry.");
         return;
     }
 
-    Serial.printf("%s %s installiert. Neustart folgt.\n", ui ? "Web-UI" : "Firmware",
+    Serial.printf("%s %s installed. Restarting.\n", ui ? "Web-UI" : "Firmware",
                   installedVersion.c_str());
-    sendRestartResponse(request, "Abbild installiert. Das Gateway startet neu.", "", installedVersion.c_str());
+    sendRestartResponse(request, "Image installed. The gateway is restarting.", "", installedVersion.c_str());
 }
 }
 

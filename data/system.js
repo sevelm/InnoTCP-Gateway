@@ -24,8 +24,8 @@
         try {
             const response = await fetch(releaseApi, { cache: "no-store", signal: controller.signal });
             if (response.status === 404) {
-                showText("ui-latest", "Kein Release");
-                showText("main-latest", "Kein Release");
+                showText("ui-latest", "No release");
+                showText("main-latest", "No release");
                 return;
             }
             if (!response.ok) return;
@@ -57,22 +57,22 @@
             upload.upload.onprogress = event => {
                 if (event.lengthComputable) progress.value = 100 * event.loaded / event.total;
             };
-            upload.ontimeout = () => reject(new Error("Der Upload hat zu lange gedauert."));
-            upload.onerror = () => reject(new Error("Die Verbindung wurde während des Uploads unterbrochen."));
+            upload.ontimeout = () => reject(new Error("The upload timed out."));
+            upload.onerror = () => reject(new Error("The connection was interrupted during the upload."));
             upload.onload = () => {
                 if (upload.status === 401) {
                     location.assign("/login.html");
-                    reject(new Error("Anmeldung erforderlich."));
+                    reject(new Error("Login required."));
                     return;
                 }
                 if (upload.status !== 200) {
-                    reject(new Error(upload.responseText || "Update fehlgeschlagen."));
+                    reject(new Error(upload.responseText || "Update failed."));
                     return;
                 }
                 try {
                     resolve(JSON.parse(upload.responseText));
                 } catch {
-                    reject(new Error("Das Gateway hat den Upload nicht bestätigt."));
+                    reject(new Error("The gateway did not confirm the upload."));
                 }
             };
             upload.send(file);
@@ -88,10 +88,10 @@
         const progress = document.getElementById(kind + "-progress");
         const file = input.files[0];
         if (!file || !artifactNames[kind].test(file.name) || file.size === 0) {
-            Gateway.message(report, "Bitte ein passendes InnoTCP-Gateway-Abbild auswählen.", "error");
+            Gateway.message(report, "Select a matching InnoTCP-Gateway image.", "error");
             return;
         }
-        if (changing || !window.confirm("Das Abbild wird installiert und das Gateway startet neu. Fortfahren?")) {
+        if (changing || !window.confirm("The update will be installed and the gateway will restart. Continue?")) {
             return;
         }
 
@@ -100,11 +100,12 @@
         for (const button of document.querySelectorAll(".update-form button")) button.disabled = true;
         progress.hidden = false;
         progress.value = 0;
-        Gateway.message(report, "Abbild wird übertragen …");
+        Gateway.message(report, "Uploading image...");
         try {
             const result = await sendImage(types[kind].route, file, progress);
             progress.value = 100;
             input.value = "";
+            form.querySelector(".file-name").textContent = "No file chosen";
             await Gateway.waitForRestart(result, report, types[kind].versionField);
         } catch (error) {
             Gateway.message(report, error.message, "error");
@@ -154,6 +155,11 @@
     }
 
     for (const form of document.querySelectorAll(".update-form")) {
+        const input = form.querySelector("input[type=file]");
+        const filename = form.querySelector(".file-name");
+        input.addEventListener("change", () => {
+            filename.textContent = input.files[0]?.name || "No file chosen";
+        });
         form.addEventListener("submit", update);
     }
     for (const form of document.querySelectorAll("#device form[data-endpoint]")) {
@@ -161,7 +167,7 @@
             event.preventDefault();
             if (form.id === "device-password-form" &&
                 form.elements.namedItem("password").value !== form.elements.namedItem("confirm").value) {
-                Gateway.message(form.querySelector(".message"), "Die Passwörter stimmen nicht überein.", "error");
+                Gateway.message(form.querySelector(".message"), "The passwords do not match.", "error");
                 return;
             }
             saveDeviceForm(form, Gateway.formValues(form), form.querySelector("button[type=submit]"));
@@ -175,7 +181,7 @@
     });
 
     document.getElementById("reboot-device").addEventListener("click", async event => {
-        if (!window.confirm("Gateway jetzt neu starten?")) return;
+        if (!window.confirm("Reboot the gateway now?")) return;
         const button = event.currentTarget;
         const status = document.getElementById("reboot-status");
         button.disabled = true;

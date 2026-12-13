@@ -1,11 +1,11 @@
 #include <Arduino.h>
 #include <ESPAsyncWebServer.h>
-#include <ETH.h>
 #include <WiFi.h>
 #include <esp_netif.h>
 #include <esp_system.h>
 #include <lwip/inet.h>
 
+#include "ethernet_bridge.hpp"
 #include "network_manager.hpp"
 #include "web_auth.hpp"
 #include "web_routes.hpp"
@@ -90,6 +90,16 @@ void fillIpSettings(JsonObject entry, const IPv4Settings &configuration, const c
     entry["currentAddress"] = IPAddress(info.ip.addr).toString();
 }
 
+String macAddress(esp_mac_type_t interface) {
+    uint8_t mac[6]{};
+    char text[18]{};
+    if (esp_read_mac(mac, interface) == ESP_OK) {
+        snprintf(text, sizeof(text), "%02X:%02X:%02X:%02X:%02X:%02X",
+                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    }
+    return text;
+}
+
 void sendNetwork(AsyncWebServerRequest *request) {
     if (!requireWebSession(request)) {
         return;
@@ -102,7 +112,13 @@ void sendNetwork(AsyncWebServerRequest *request) {
     fillIpSettings(lan, configuration.lan, "ETH_DEF");
     lan["started"] = status.ethernetStarted;
     lan["linked"] = status.ethernetLinked;
-    lan["mac"] = status.ethernetStarted ? ETH.macAddress() : String{};
+    lan["mac"] = macAddress(ESP_MAC_ETH);
+
+    JsonObject bridge = document["bridge"].to<JsonObject>();
+    bridge["enabled"] = configuration.bridgeEnabled;
+    bridge["clients"] = bridgeClientCount();
+    bridge["active"] = bridgeState() == IPv4Bridge::State::Active;
+    bridge["status"] = configuration.bridgeEnabled ? bridgeStatusText(status) : "Disabled";
 
     JsonObject wlan = document["wlan"].to<JsonObject>();
     fillIpSettings(wlan, configuration.wlan, "WIFI_STA_DEF");
@@ -116,13 +132,7 @@ void sendNetwork(AsyncWebServerRequest *request) {
         wlan["rssi"] = rssi;
         wlan["signal"] = constrain(2 * (rssi + 100), 0, 100);
     }
-    uint8_t mac[6]{};
-    char wifiMac[18]{};
-    if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK) {
-        snprintf(wifiMac, sizeof(wifiMac), "%02X:%02X:%02X:%02X:%02X:%02X",
-                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    }
-    wlan["mac"] = wifiMac;
+    wlan["mac"] = macAddress(ESP_MAC_WIFI_STA);
 
     JsonObject ap = document["ap"].to<JsonObject>();
     ap["enabled"] = configuration.apEnabled;
@@ -137,12 +147,16 @@ void saveLan(AsyncWebServerRequest *request) {
         return;
     }
     NetworkSettings configuration = getNetworkSettings();
+    if (configuration.bridgeEnabled) {
+        request->send(409, textType, "Turn off the bridge before changing Ethernet settings.");
+        return;
+    }
     if (!parseIpSettings(request, configuration.lan)) {
-        request->send(400, textType, "Bitte gültige IPv4-Adressen und eine passende Subnetzmaske eingeben.");
+        request->send(400, textType, "Enter valid IPv4 addresses and a matching subnet mask.");
         return;
     }
     if (!saveNetworkSettings(configuration)) {
-        request->send(500, textType, "Die LAN-Einstellungen konnten nicht gespeichert werden.");
+        request->send(500, textType, "The Ethernet settings could not be saved.");
         return;
     }
 
@@ -150,7 +164,34 @@ void saveLan(AsyncWebServerRequest *request) {
     if (configuration.lan.useStatic) {
         nextAddress = IPAddress(configuration.lan.address).toString();
     }
-    sendRestartResponse(request, "LAN-Einstellungen gespeichert. Das Gateway startet neu.", nextAddress.c_str());
+    sendRestartResponse(request, "Ethernet settings saved. The gateway is restarting.", nextAddress.c_str());
+}
+
+void saveBridge(AsyncWebServerRequest *request) {
+    if (!allowWebChange(request)) return;
+    const String enabled = formValue(request, "enabled");
+    if (enabled != "1" && enabled != "0") {
+        request->send(400, textType, "Select a bridge mode.");
+        return;
+    }
+    NetworkSettings configuration = getNetworkSettings();
+    const NetworkStatus status = getNetworkStatus();
+    configuration.bridgeEnabled = enabled == "1";
+    if (configuration.bridgeEnabled && (!status.wifiConnected || !status.wifiIp.addr)) {
+        request->send(409, textType, "Connect to WiFi before enabling the bridge.");
+        return;
+    }
+    if (!saveNetworkSettings(configuration)) {
+        request->send(500, textType, "The bridge settings could not be saved.");
+        return;
+    }
+
+    String nextAddress;
+    if (configuration.bridgeEnabled && status.ethernetIp.addr &&
+        request->client()->localIP() == IPAddress(status.ethernetIp.addr)) {
+        nextAddress = IPAddress(status.wifiIp.addr).toString();
+    }
+    sendRestartResponse(request, "Bridge settings saved. The gateway is restarting.", nextAddress.c_str());
 }
 
 void saveWlan(AsyncWebServerRequest *request) {
@@ -168,21 +209,28 @@ void saveWlan(AsyncWebServerRequest *request) {
             password = configuration.password;
         }
         if (ssid.isEmpty() || ssid.length() > 32 || !validStationPassword(password)) {
-            request->send(400, textType, "Bitte einen gültigen WLAN-Namen und ein passendes Passwort eingeben.");
+            request->send(400, textType, "Enter a valid WiFi network name and password.");
             return;
         }
         strlcpy(configuration.ssid, ssid.c_str(), sizeof(configuration.ssid));
         strlcpy(configuration.password, password.c_str(), sizeof(configuration.password));
         if (!parseIpSettings(request, configuration.wlan)) {
-            request->send(400, textType, "Bitte gültige IPv4-Adressen und eine passende Subnetzmaske eingeben.");
+            request->send(400, textType, "Enter valid IPv4 addresses and a matching subnet mask.");
             return;
         }
+    } else {
+        configuration.bridgeEnabled = false;
     }
     if (!saveNetworkSettings(configuration)) {
-        request->send(500, textType, "Die WLAN-Einstellungen konnten nicht gespeichert werden.");
+        request->send(500, textType, "The WiFi settings could not be saved.");
         return;
     }
-    sendRestartResponse(request, "WLAN-Einstellungen gespeichert. Das Gateway startet neu.");
+    String nextAddress;
+    if (configuration.wlanEnabled && configuration.wlan.useStatic &&
+        request->client()->localIP() == WiFi.localIP()) {
+        nextAddress = IPAddress(configuration.wlan.address).toString();
+    }
+    sendRestartResponse(request, "WiFi settings saved. The gateway is restarting.", nextAddress.c_str());
 }
 
 void saveAccessPoint(AsyncWebServerRequest *request) {
@@ -194,26 +242,35 @@ void saveAccessPoint(AsyncWebServerRequest *request) {
     configuration.apEnabled = formValue(request, "enabled") == "1";
     const String ssid = formValue(request, "ssid");
     if (ssid.isEmpty() || ssid.length() > 32) {
-        request->send(400, textType, "Der Name des Access Points muss 1 bis 32 Bytes lang sein.");
+        request->send(400, textType, "The access point name must be 1 to 32 bytes long.");
         return;
     }
     String password = formValue(request, "password");
-    if (password.isEmpty()) {
+    if (formValue(request, "open") == "1") {
+        password.clear();
+    } else if (password.isEmpty()) {
         password = configuration.apPassword;
     }
-    if ((configuration.apEnabled || !password.isEmpty()) &&
+    if ((!password.isEmpty() || formValue(request, "protected") == "1") &&
         (password.length() < 8 || password.length() > 63)) {
-        request->send(400, textType, "Für den Access Point ist ein Passwort mit 8 bis 63 Bytes nötig.");
+        request->send(400, textType, "Use a password between 8 and 63 bytes.");
         return;
     }
 
     strlcpy(configuration.apSsid, ssid.c_str(), sizeof(configuration.apSsid));
     strlcpy(configuration.apPassword, password.c_str(), sizeof(configuration.apPassword));
     if (!saveNetworkSettings(configuration)) {
-        request->send(500, textType, "Der Access Point konnte nicht gespeichert werden.");
+        request->send(500, textType, "The access point settings could not be saved.");
         return;
     }
-    sendRestartResponse(request, "Access Point gespeichert. Das Gateway startet neu.");
+    String nextAddress;
+    if (!configuration.apEnabled && getNetworkSettings().apEnabled &&
+        request->client()->localIP() == WiFi.softAPIP()) {
+        const auto status = getNetworkStatus();
+        const uint32_t address = status.wifiIp.addr ? status.wifiIp.addr : status.ethernetIp.addr;
+        if (address) nextAddress = IPAddress(address).toString();
+    }
+    sendRestartResponse(request, "Access point settings saved. The gateway is restarting.", nextAddress.c_str());
 }
 
 void finishScan() {
@@ -237,11 +294,11 @@ void startScan(AsyncWebServerRequest *request) {
         scanning = true;
         if (WiFi.scanNetworks(true) != WIFI_SCAN_RUNNING) {
             finishScan();
-            request->send(503, textType, "Die WLAN-Suche konnte nicht gestartet werden.");
+            request->send(503, textType, "The WiFi scan could not be started.");
             return;
         }
     }
-    request->send(202, textType, "Suche läuft.");
+    request->send(202, textType, "Scanning...");
 }
 
 void sendScan(AsyncWebServerRequest *request) {
@@ -258,7 +315,7 @@ void sendScan(AsyncWebServerRequest *request) {
     }
     if (count < 0) {
         finishScan();
-        request->send(503, textType, "Die WLAN-Suche wurde abgebrochen.");
+        request->send(503, textType, "The WiFi scan was interrupted.");
         return;
     }
 
@@ -280,10 +337,12 @@ void sendScan(AsyncWebServerRequest *request) {
 }
 
 void registerNetworkRoutes(AsyncWebServer &server) {
-    server.on("/api/network", HTTP_GET, sendNetwork);
     server.on("/api/network/lan", HTTP_POST, saveLan);
+    server.on("/api/network/bridge", HTTP_POST, saveBridge);
     server.on("/api/network/wlan", HTTP_POST, saveWlan);
     server.on("/api/network/ap", HTTP_POST, saveAccessPoint);
     server.on("/api/network/scan", HTTP_POST, startScan);
     server.on("/api/network/scan", HTTP_GET, sendScan);
+    server.on("/api/network", HTTP_GET, sendNetwork)
+        .setFilter([](AsyncWebServerRequest *request) { return request->url() == "/api/network"; });
 }

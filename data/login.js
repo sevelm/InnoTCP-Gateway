@@ -4,9 +4,9 @@ const error = new URLSearchParams(location.search).get("error");
 const message = document.getElementById("login-error");
 
 if (error === "wait") {
-    message.textContent = "Zu viele Anmeldeversuche. Bitte warte 15 Sekunden.";
+    message.textContent = "Too many login attempts. Please wait 15 seconds.";
 } else if (error === "credentials") {
-    message.textContent = "Benutzername oder Passwort stimmt nicht.";
+    message.textContent = "Incorrect username or password.";
 }
 if (error) {
     message.dataset.tone = "error";

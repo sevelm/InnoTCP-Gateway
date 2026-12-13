@@ -3,158 +3,278 @@
 (() => {
     const ethForm = document.getElementById("eth-form");
     const wifiForm = document.getElementById("wifi-form");
+    const bridgeForm = document.getElementById("bridge-form");
+    const bridgeEnabled = document.getElementById("bridge_enable");
+    const bridgeSave = document.getElementById("bridge-save");
     const apForm = document.getElementById("ap-form");
-    const scanButton = document.getElementById("scan-button");
-    const scanStatus = document.getElementById("scan-status");
-    const scanResults = document.getElementById("scan-results");
-    const scanTable = document.getElementById("scan-table");
-    const datalist = document.getElementById("wifi-networks");
-    let restarting = false;
+    const ethStatic = document.getElementById("eth_dhcp-toggle");
+    const wifiStatic = document.getElementById("wifi_dhcp-toggle");
+    const wifiEnabled = document.getElementById("wifi_enable");
+    const apEnabled = document.getElementById("wifi_ap_enable");
+    const apProtected = document.getElementById("wifi_ap_protected");
+    const wifiSsid = document.getElementById("wifi_ssid");
+    const wifiPassword = document.getElementById("wifi_password");
+    const apPassword = document.getElementById("wifi_ap_password");
+    const clearWifiPassword = document.getElementById("wifi_clear_password");
+    const scanPanel = document.getElementById("wifi-options-results");
+    const scanButton = document.getElementById("wifi_rescan_btn");
+    const scanMessage = document.getElementById("wifi_scan_message");
+    const scanResults = document.getElementById("wifi_scan_results");
+    const wifiNetworks = document.getElementById("wifi_ssid_list");
+    const confirmation = document.getElementById("confirmation-popup");
+    let saving = false;
+    let bridgeConfigured = false;
+    let wifiAddress = "";
+    let apHasPassword = false;
 
-    function setText(id, value) {
-        document.getElementById(id).textContent = value ?? "–";
+    function displayAddress(value) {
+        return value && value !== "0.0.0.0" ? value : "";
     }
 
-    function showIp(address) {
-        return !address || address === "0.0.0.0" ? "–" : address;
-    }
-
-    function updateStatus(status) {
-        const { lan, wlan, ap } = status;
-        let ethStatus = "Kein Link";
-        if (!lan.started) {
-            ethStatus = "Initialisierung fehlgeschlagen";
-        } else if (lan.linked) {
-            ethStatus = lan.currentAddress === "0.0.0.0" ? "Warte auf IP" : "Verbunden";
-        }
-        setText("eth-status", ethStatus);
-        setText("eth-current", lan.linked ? showIp(lan.currentAddress) : "–");
-        setText("wifi-status", wlan.connected ? "Verbunden" : wlan.enabled ? "Getrennt" : "Deaktiviert");
-        setText("wifi-connected-ssid", wlan.connectedSsid);
-        setText("wifi-current", wlan.connected ? showIp(wlan.currentAddress) : "–");
-        setText("wifi-signal", wlan.signal === undefined ? "–" : wlan.signal + " %");
-        setText("wifi-rssi", wlan.rssi === undefined ? "–" : wlan.rssi + " dBm");
-        setText("ap-current", ap.enabled ? showIp(ap.address) : "–");
-    }
-
-    function syncFields() {
-        document.getElementById("wifi-fields").disabled = !wifiForm.elements.namedItem("enabled").checked;
-        for (const form of [ethForm, wifiForm]) {
-            const useStatic = form.elements.namedItem("static").checked;
-            for (const input of form.querySelectorAll("[data-static-ip]")) {
-                input.disabled = !useStatic;
-                input.required = useStatic && ["address", "netmask"].includes(input.name);
-            }
+    function setIpFields(form, settings) {
+        for (const input of form.querySelectorAll("[data-ip-field]")) {
+            input.value = displayAddress(settings[input.name]);
         }
     }
 
-    function populate(status) {
-        for (const [form, info] of [[ethForm, status.lan], [wifiForm, status.wlan]]) {
-            for (const name of ["address", "netmask", "gateway", "dns1", "dns2", "mac"]) {
-                form.elements.namedItem(name).value = info[name] === "0.0.0.0" ? "" : info[name] || "";
-            }
-            form.elements.namedItem("static").checked = info.static;
+    function toggleIpFields(form, enabled) {
+        for (const input of form.querySelectorAll("[data-ip-field]")) {
+            input.disabled = !enabled;
+            input.required = enabled && (input.name === "address" || input.name === "netmask");
         }
+    }
 
-        wifiForm.elements.namedItem("ssid").value = status.wlan.ssid;
-        wifiForm.elements.namedItem("enabled").checked = status.wlan.enabled;
-        wifiForm.elements.namedItem("password").placeholder = status.wlan.hasPassword
-            ? "Gespeichertes Passwort beibehalten" : "";
-        document.getElementById("wifi-clear-label").hidden = !status.wlan.hasPassword;
+    function setEthernetInfo(settings) {
+        setIpFields(ethForm, settings);
+        document.getElementById("eth_mac-address").value = settings.mac || "";
+        ethStatic.checked = settings.static;
+        toggleIpFields(ethForm, ethStatic.checked);
+    }
 
-        apForm.elements.namedItem("ssid").value = status.ap.ssid;
-        apForm.elements.namedItem("enabled").checked = status.ap.enabled;
-        apForm.elements.namedItem("password").placeholder = status.ap.hasPassword
-            ? "Gespeichertes Passwort beibehalten" : "";
-        syncFields();
+    function signalQuality(rssi) {
+        if (rssi >= -50) return "Excellent";
+        if (rssi >= -60) return "Good";
+        if (rssi >= -70) return "Fair";
+        return "Weak";
+    }
+
+    function setWifiStatus(settings) {
+        wifiAddress = settings.connected ? displayAddress(settings.currentAddress) : "";
+        document.getElementById("wifi_current_address").textContent = wifiAddress || "–";
+        document.getElementById("wifi_connected").textContent = settings.connected
+            ? "Connected" : settings.enabled ? "Disconnected" : "Disabled";
+        document.getElementById("wifi_ssid_selected").textContent = settings.connectedSsid || "–";
+        document.getElementById("wifi_signal").textContent = settings.rssi === undefined
+            ? "–" : signalQuality(settings.rssi);
+        document.getElementById("wifi_rssi").textContent = settings.rssi === undefined
+            ? "–" : settings.rssi + " dBm";
+    }
+
+    function updateBridgeButton() {
+        bridgeSave.disabled = bridgeEnabled.disabled || bridgeEnabled.checked === bridgeConfigured;
+    }
+
+    function setBridgeStatus(bridge, wlan) {
+        // The UI can be installed before the matching main firmware.
+        if (!bridge) return;
+        if (bridge.enabled !== bridgeConfigured) {
+            bridgeConfigured = bridge.enabled;
+            bridgeEnabled.checked = bridgeConfigured;
+        }
+        document.getElementById("bridge-section").hidden = !wlan.enabled && !bridgeConfigured;
+        bridgeEnabled.disabled = !bridgeConfigured && !wifiAddress;
+        updateBridgeButton();
+        ethForm.hidden = bridgeConfigured;
+        document.getElementById("ethernet-settings-title").hidden = bridgeConfigured;
+        document.getElementById("ethernet-bridge-info").hidden = !bridgeConfigured;
+        document.getElementById("ethernet-bridge-status").textContent = bridge.status;
+        const address = document.getElementById("bridge-address");
+        address.textContent = wifiAddress || "(waiting for WiFi)";
+        if (wifiAddress) address.href = "http://" + wifiAddress + "/";
+        else address.removeAttribute("href");
+        document.getElementById("bridge-clients-row").hidden = !bridge.active;
+        document.getElementById("bridge-clients").textContent = bridge.clients;
+        document.getElementById("bridge-help").textContent = bridgeEnabled.disabled
+            ? "Connect to WiFi to enable the bridge."
+            : "Connect RJ45 to a device or a separate switch. The home router assigns IPv4 addresses over WiFi.";
+    }
+
+    function toggleWifiInputFields() {
+        const enabled = wifiEnabled.checked;
+        document.getElementById("wifi_input_fields").hidden = !enabled;
+        wifiSsid.disabled = wifiPassword.disabled = wifiStatic.disabled = !enabled;
+        wifiSsid.required = enabled;
+        toggleIpFields(wifiForm, enabled && wifiStatic.checked);
+        scanPanel.hidden = !enabled;
+    }
+
+    function toggleWifiApInputFields() {
+        document.getElementById("wifi_ap_protection_row").hidden = !apEnabled.checked;
+        apProtected.disabled = !apEnabled.checked;
+        const passwordEnabled = apEnabled.checked && apProtected.checked;
+        document.getElementById("wifi_ap_password_row").hidden = !passwordEnabled;
+        apPassword.disabled = !passwordEnabled;
+        apPassword.required = passwordEnabled && !apHasPassword;
+    }
+
+    function confirmRestart(form) {
+        let text = "The system will restart. Do you want to proceed?";
+        if (form === bridgeForm && bridgeEnabled.checked) {
+            text = "After restart, disconnect RJ45 from the home LAN and connect the wired devices. " +
+                "The gateway will use its WiFi address " + wifiAddress + ". Enable the bridge?";
+        } else if (form === wifiForm && bridgeConfigured && !wifiEnabled.checked) {
+            text = "Turning off WiFi also turns off the bridge and restores the Ethernet settings. Restart now?";
+        }
+        document.getElementById("confirmation-popup-text").textContent = text;
+        return new Promise(resolve => {
+            confirmation.returnValue = "";
+            confirmation.addEventListener("close", () => {
+                resolve(confirmation.returnValue === "yes");
+            }, { once: true });
+            confirmation.showModal();
+        });
     }
 
     async function save(form, event) {
         event.preventDefault();
-        if (!window.confirm("Die Netzwerkeinstellungen werden gespeichert und das Gateway startet neu. Fortfahren?")) {
-            return;
-        }
+        if (saving) return;
+        saving = true;
         const button = form.querySelector("button[type=submit]");
         const status = form.querySelector(".message");
-        button.disabled = true;
+        let restarting = false;
         try {
-            const result = await Gateway.post(form.dataset.endpoint, Gateway.formValues(form));
-            restarting = true;
-            await Gateway.waitForRestart(result, status);
+            if (!(await confirmRestart(form))) return;
+            const values = Gateway.formValues(form);
+            if (form === bridgeForm) values.set("enabled", bridgeEnabled.checked ? "1" : "0");
+            if (form === apForm && apEnabled.checked && !apProtected.checked) values.set("open", "1");
+            button.disabled = true;
+            const result = await Gateway.post(form.dataset.endpoint, values);
+            restarting = await Gateway.waitForRestart(result, status);
         } catch (error) {
             Gateway.message(status, error.message, "error");
         } finally {
-            if (!restarting) button.disabled = false;
+            if (!restarting) {
+                saving = false;
+                button.disabled = false;
+                updateBridgeButton();
+            }
         }
     }
 
     function showNetworks(networks) {
         scanResults.replaceChildren();
-        datalist.replaceChildren();
+        wifiNetworks.replaceChildren();
+        if (networks.length === 0) {
+            Gateway.message(scanMessage, "No WiFi networks found.");
+            return;
+        }
 
-        for (const network of networks.sort((a, b) => b.rssi - a.rssi)) {
+        const table = document.createElement("table");
+        const header = table.createTHead().insertRow();
+        for (const title of ["Name", "Signal", "Encryption"]) {
+            const cell = document.createElement("th");
+            cell.scope = "col";
+            cell.textContent = title;
+            header.append(cell);
+        }
+
+        const body = table.createTBody();
+        for (const network of [...networks].sort((a, b) => b.rssi - a.rssi)) {
             const option = document.createElement("option");
             option.value = network.ssid;
-            datalist.append(option);
+            wifiNetworks.append(option);
 
-            const row = scanResults.insertRow();
+            const row = body.insertRow();
             const select = document.createElement("button");
             select.type = "button";
             select.className = "link-button";
             select.textContent = network.ssid;
             select.addEventListener("click", () => {
-                wifiForm.elements.namedItem("enabled").checked = true;
-                wifiForm.elements.namedItem("ssid").value = network.ssid;
-                wifiForm.elements.namedItem("password").value = "";
-                wifiForm.elements.namedItem("clearPassword").checked = !network.secure;
-                syncFields();
-                wifiForm.elements.namedItem(network.secure ? "password" : "ssid").focus();
+                wifiSsid.value = network.ssid;
+                wifiPassword.value = "";
+                clearWifiPassword.value = network.secure ? "0" : "1";
+                wifiSsid.focus();
             });
+
             row.insertCell().append(select);
-            row.insertCell().textContent = network.rssi + " dBm";
-            row.insertCell().textContent = network.secure ? "Geschützt" : "Offen";
+            row.insertCell().textContent = signalQuality(network.rssi);
+            row.insertCell().textContent = network.secure ? "Secured" : "Open";
         }
-        scanTable.hidden = networks.length === 0;
-        Gateway.message(scanStatus, networks.length === 0 ? "Keine WLAN-Netze gefunden." : "");
+        scanResults.append(table);
+        Gateway.message(scanMessage, "");
     }
 
-    scanButton.addEventListener("click", async () => {
+    async function startWifiScan() {
         scanButton.disabled = true;
-        scanTable.hidden = true;
-        Gateway.message(scanStatus, "WLAN-Netze werden gesucht …");
+        scanResults.replaceChildren();
+        Gateway.message(scanMessage, "Scanning...");
         try {
             await Gateway.post("/api/network/scan");
-            for (let attempt = 0; attempt < 20; attempt += 1) {
+            for (let attempt = 0; attempt < 20; attempt++) {
                 await Gateway.delay(700);
                 const result = await Gateway.api("/api/network/scan");
+                if (!Array.isArray(result?.networks) || typeof result.running !== "boolean") {
+                    throw new Error("The scan endpoint did not return WiFi networks.");
+                }
                 if (!result.running) {
                     showNetworks(result.networks);
                     return;
                 }
             }
-            Gateway.message(scanStatus, "Die Suche hat zu lange gedauert.", "error");
+            Gateway.message(scanMessage, "The WiFi scan timed out.", "error");
         } catch (error) {
-            Gateway.message(scanStatus, error.message, "error");
+            Gateway.message(scanMessage, error.message, "error");
         } finally {
             scanButton.disabled = false;
         }
-    });
+    }
 
-    ethForm.addEventListener("change", syncFields);
-    wifiForm.addEventListener("change", syncFields);
-    for (const form of [ethForm, wifiForm, apForm]) {
+    ethStatic.addEventListener("change", () => toggleIpFields(ethForm, ethStatic.checked));
+    wifiStatic.addEventListener("change", toggleWifiInputFields);
+    wifiEnabled.addEventListener("change", toggleWifiInputFields);
+    apEnabled.addEventListener("change", toggleWifiApInputFields);
+    apProtected.addEventListener("change", toggleWifiApInputFields);
+    bridgeEnabled.addEventListener("change", updateBridgeButton);
+    wifiSsid.addEventListener("input", () => { clearWifiPassword.value = "0"; });
+    scanButton.addEventListener("click", startWifiScan);
+
+    for (const form of [ethForm, wifiForm, bridgeForm, apForm]) {
         form.addEventListener("submit", event => save(form, event));
     }
 
-    Gateway.api("/api/network").then(status => {
-        updateStatus(status);
-        populate(status);
-        for (const form of [ethForm, wifiForm, apForm]) {
-            form.querySelector("button[type=submit]").disabled = false;
-        }
+    Gateway.api("/api/network").then(({ lan, wlan, ap, bridge }) => {
+        setEthernetInfo(lan);
+        document.getElementById("eth_btn_save").disabled = false;
+
+        wifiEnabled.checked = wlan.enabled;
+        wifiStatic.checked = wlan.static;
+        wifiSsid.value = wlan.ssid;
+        wifiPassword.placeholder = wlan.hasPassword ? "Unchanged" : "";
+        document.getElementById("wifi_mac-address").value = wlan.mac || "";
+        setIpFields(wifiForm, wlan);
+        setWifiStatus(wlan);
+        setBridgeStatus(bridge, wlan);
+        toggleWifiInputFields();
+        document.getElementById("wifi_btn_save").disabled = false;
+
+        apEnabled.checked = ap.enabled;
+        apHasPassword = ap.hasPassword;
+        apProtected.checked = apHasPassword;
+        document.getElementById("wifi_ap_address_row").hidden = !ap.enabled;
+        document.getElementById("wifi_ap_address").textContent = displayAddress(ap.address) || "–";
+        document.getElementById("wifi_ap_ssid").value = ap.ssid;
+        apPassword.placeholder = ap.hasPassword ? "Unchanged" : "8 to 63 characters";
+        toggleWifiApInputFields();
+        document.getElementById("wifi_ap_btn_save").disabled = false;
+
         setInterval(async () => {
-            if (!restarting) {
-                try { updateStatus(await Gateway.api("/api/network")); } catch {}
+            if (!saving) {
+                try {
+                    const network = await Gateway.api("/api/network");
+                    if (saving) return;
+                    setWifiStatus(network.wlan);
+                    setBridgeStatus(network.bridge, network.wlan);
+                } catch {}
             }
         }, 6000);
     }).catch(error => Gateway.message(ethForm.querySelector(".message"), error.message, "error"));

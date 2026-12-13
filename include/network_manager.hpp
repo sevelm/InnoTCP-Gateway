@@ -11,7 +11,7 @@ struct IPv4Settings {
     bool useStatic = false;
 };
 
-struct NetworkSettings {
+struct NetworkSettingsV1 {
     IPv4Settings lan;
     IPv4Settings wlan;
     char ssid[33]{};
@@ -19,7 +19,11 @@ struct NetworkSettings {
     char apSsid[33] = "InnoTCP-Gateway";
     char apPassword[64]{};
     bool wlanEnabled = false;
-    bool apEnabled = false;
+    bool apEnabled = true;
+};
+
+struct NetworkSettings : NetworkSettingsV1 {
+    bool bridgeEnabled = false;
 };
 
 struct NetworkStatus {

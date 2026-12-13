@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,39 +10,45 @@
   <script src="/system.js" defer></script>
 </head>
 <body class="app">
-  <aside class="sidebar" id="navbar" aria-label="Seitennavigation"></aside>
+  <aside class="sidebar" id="navbar" aria-label="Sidebar"></aside>
   <main class="main-content" aria-label="System">
     <h1>System</h1>
     <section class="container" aria-labelledby="ui-heading">
       <h2 id="ui-heading">Web-UI Firmware Update</h2>
       <dl class="version-table">
-        <div><dt>Installiert</dt><dd id="ui-current">–</dd></div>
-        <div><dt>Veröffentlicht</dt><dd><span id="ui-latest">–</span>
+        <div><dt>Current</dt><dd id="ui-current">–</dd></div>
+        <div><dt>Latest</dt><dd><span id="ui-latest">–</span>
           <a id="ui-download" href="https://github.com/sevelm/InnoTCP-Gateway/releases"
              target="_blank" rel="noopener noreferrer">Download</a></dd></div>
       </dl>
       <form class="update-form" data-update="ui">
-        <label for="ui-file">Datei</label>
-        <input id="ui-file" type="file" accept=".bin" required>
+        <div class="file-picker">
+          <input id="ui-file" class="sr-only" type="file" accept=".bin" aria-describedby="ui-filename">
+          <label for="ui-file" class="file-picker-button">Choose File</label>
+          <span id="ui-filename" class="file-name">No file chosen</span>
+        </div>
         <button type="submit">Update</button>
       </form>
-      <progress id="ui-progress" max="100" value="0" aria-label="Übertragungsfortschritt" hidden></progress>
+      <progress id="ui-progress" max="100" value="0" aria-label="Upload progress" hidden></progress>
       <p class="message" id="ui-message" role="status"></p>
     </section>
     <section class="container" aria-labelledby="main-heading">
       <h2 id="main-heading">Main Firmware Update</h2>
       <dl class="version-table">
-        <div><dt>Installiert</dt><dd id="main-current">–</dd></div>
-        <div><dt>Veröffentlicht</dt><dd><span id="main-latest">–</span>
+        <div><dt>Current</dt><dd id="main-current">–</dd></div>
+        <div><dt>Latest</dt><dd><span id="main-latest">–</span>
           <a id="main-download" href="https://github.com/sevelm/InnoTCP-Gateway/releases"
              target="_blank" rel="noopener noreferrer">Download</a></dd></div>
       </dl>
       <form class="update-form" data-update="main">
-        <label for="main-file">Datei</label>
-        <input id="main-file" type="file" accept=".bin" required>
+        <div class="file-picker">
+          <input id="main-file" class="sr-only" type="file" accept=".bin" aria-describedby="main-filename">
+          <label for="main-file" class="file-picker-button">Choose File</label>
+          <span id="main-filename" class="file-name">No file chosen</span>
+        </div>
         <button type="submit">Update</button>
       </form>
-      <progress id="main-progress" max="100" value="0" aria-label="Übertragungsfortschritt" hidden></progress>
+      <progress id="main-progress" max="100" value="0" aria-label="Upload progress" hidden></progress>
       <p class="message" id="main-message" role="status"></p>
     </section>
 
@@ -50,46 +56,46 @@
       <h2 id="device-heading">Device</h2>
       <div class="device-layout">
         <div>
-          <h3>Allgemein</h3>
+          <h3>General</h3>
           <form id="device-name-form" data-endpoint="/api/device/name">
             <div class="fields">
-              <label for="device-name">Device-Name</label>
+              <label for="device-name">Device Name</label>
               <input type="text" id="device-name" name="name" maxlength="32" required>
             </div>
-            <div class="actions"><button type="submit" disabled>Speichern</button></div>
+            <div class="actions"><button type="submit" disabled>Save</button></div>
             <p class="message" role="status"></p>
           </form>
 
-          <h3>Webanmeldung</h3>
+          <h3>Web Login</h3>
           <form id="device-password-form" data-endpoint="/api/device/password">
             <div class="fields">
-              <label for="device-password">Neues Passwort</label>
+              <label for="device-password">Password</label>
               <input type="password" id="device-password" name="password" minlength="8" maxlength="32"
                      autocomplete="new-password" required>
-              <label for="device-password-confirm">Bestätigen</label>
+              <label for="device-password-confirm">Confirm</label>
               <input type="password" id="device-password-confirm" name="confirm" minlength="8" maxlength="32"
                      autocomplete="new-password" required>
             </div>
-            <div class="actions"><button type="submit">Passwort speichern</button></div>
+            <div class="actions"><button type="submit">Save Password</button></div>
             <p class="message" role="status"></p>
           </form>
         </div>
 
         <div>
-          <h3>Zeit</h3>
+          <h3>Time</h3>
           <dl class="inline-status">
-            <div><dt>Aktuell</dt><dd id="device-current-time">–</dd></div>
-            <div><dt>Zeitzone</dt><dd>MEZ / MESZ</dd></div>
+            <div><dt>Current</dt><dd id="device-current-time">–</dd></div>
+            <div><dt>Time Zone</dt><dd>CET / CEST</dd></div>
           </dl>
           <form id="device-time-form" data-endpoint="/api/device/time">
             <div class="fields">
-              <label for="device-date-time">Datum / Uhrzeit</label>
+              <label for="device-date-time">Date / Time</label>
               <input id="device-date-time" name="local" type="datetime-local" step="1"
                      min="2024-01-01T00:00:00" max="2037-12-31T23:59:59" required>
             </div>
             <div class="actions">
-              <button type="submit">Zeit speichern</button>
-              <button type="button" id="use-pc-time" class="secondary">PC-Zeit übernehmen</button>
+              <button type="submit">Save Time</button>
+              <button type="button" id="use-pc-time" class="secondary">Use PC Time</button>
             </div>
             <p class="message" role="status"></p>
           </form>
@@ -103,8 +109,8 @@
 
           <h3>Service</h3>
           <div class="actions">
-            <button type="button" id="reboot-device" class="secondary">Neustart</button>
-            <a href="/recovery">Web-UI wiederherstellen</a>
+            <button type="button" id="reboot-device" class="secondary">Reboot</button>
+            <a href="/recovery">Recover Web-UI</a>
           </div>
           <p class="message" id="reboot-status" role="status"></p>
         </div>

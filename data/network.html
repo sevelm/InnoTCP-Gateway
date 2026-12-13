@@ -1,123 +1,248 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Netzwerk · InnoTCP-Gateway</title>
+  <title>InnoTCP-Gateway Network</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/styles.css">
   <script src="/common.js" defer></script>
   <script src="/network.js" defer></script>
 </head>
-<body class="app">
-  <aside class="sidebar" id="navbar" aria-label="Seitennavigation"></aside>
-  <main class="main-content" aria-label="Netzwerk">
-    <h1>Netzwerk</h1>
-    <section class="container" aria-labelledby="eth-heading">
-      <h2 id="eth-heading">Ethernet-Verbindung</h2>
-      <dl class="inline-status">
-        <div><dt>Verbindung</dt><dd id="eth-status">–</dd></div>
-        <div><dt>Aktuelle IP</dt><dd id="eth-current">–</dd></div>
-      </dl>
+<body class="app network-page">
+  <aside class="sidebar" id="navbar" aria-label="Sidebar"></aside>
+
+  <dialog id="confirmation-popup" class="popup-content" aria-labelledby="confirmation-popup-text">
+    <form method="dialog">
+      <p id="confirmation-popup-text">The system will restart. Do you want to proceed?</p>
+      <button id="popup-yes" value="yes">YES</button>
+      <button id="popup-no" value="no" autofocus>NO</button>
+    </form>
+  </dialog>
+
+  <main class="main-content" aria-label="Network">
+    <h1>Ethernet Connection</h1>
+    <section class="container">
+      <div id="ethernet-bridge-info" hidden>
+        <h2>WiFi to Ethernet Bridge</h2>
+        <p id="ethernet-bridge-status" role="status"></p>
+        <p>Manage the gateway at its WiFi address <a id="bridge-address"></a>.</p>
+        <p>Turn off the bridge to restore the saved Ethernet settings.</p>
+      </div>
+      <h2 id="ethernet-settings-title">Settings</h2>
       <form id="eth-form" data-endpoint="/api/network/lan">
-        <h3>Einstellungen</h3>
-        <div class="fields">
-          <label for="eth-static">Statische IP</label>
-          <span class="switch"><input id="eth-static" name="static" type="checkbox" value="1" role="switch"></span>
-            <label for="eth-address">IP-Adresse</label>
-            <input id="eth-address" name="address" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-            <label for="eth-netmask">Subnetzmaske</label>
-            <input id="eth-netmask" name="netmask" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-            <label for="eth-gateway">Gateway</label>
-            <input id="eth-gateway" name="gateway" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-            <label for="eth-dns1">DNS 1</label>
-            <input id="eth-dns1" name="dns1" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-            <label for="eth-dns2">DNS 2</label>
-            <input id="eth-dns2" name="dns2" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-          <label for="eth-mac">MAC-Adresse</label>
-          <input id="eth-mac" type="text" readonly>
-        </div>
-        <div class="actions"><button type="submit" disabled>Speichern</button></div>
+        <table>
+          <tbody>
+            <tr>
+              <td><label for="eth_dhcp-toggle">Static IP:</label></td>
+              <td><label class="switch">
+                <input type="checkbox" id="eth_dhcp-toggle" name="static" value="1" role="switch">
+                <span class="slider"></span>
+              </label></td>
+            </tr>
+            <tr>
+              <td><label for="eth_ip-address">IP Address:</label></td>
+              <td><input type="text" id="eth_ip-address" name="address"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="eth_subnet-mask">Subnet Mask:</label></td>
+              <td><input type="text" id="eth_subnet-mask" name="netmask"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="eth_gateway">Gateway:</label></td>
+              <td><input type="text" id="eth_gateway" name="gateway"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="eth_dns1">DNS 1:</label></td>
+              <td><input type="text" id="eth_dns1" name="dns1"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="eth_dns2">DNS 2:</label></td>
+              <td><input type="text" id="eth_dns2" name="dns2"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="eth_mac-address">MAC Address:</label></td>
+              <td><input type="text" id="eth_mac-address" readonly></td>
+            </tr>
+            <tr>
+              <td colspan="2"><button type="submit" id="eth_btn_save" disabled>Save</button></td>
+            </tr>
+          </tbody>
+        </table>
         <p class="message" role="status"></p>
       </form>
     </section>
 
-    <h2 class="section-heading">WLAN-Verbindung</h2>
-    <div class="network-grid">
-      <section class="container" aria-labelledby="wlan-heading">
-        <h3 id="wlan-heading">Status</h3>
-        <dl class="status-table">
-          <div><dt>Verbindung</dt><dd id="wifi-status">–</dd></div>
-          <div><dt>WLAN-Netz</dt><dd id="wifi-connected-ssid">–</dd></div>
-          <div><dt>Aktuelle IP</dt><dd id="wifi-current">–</dd></div>
-          <div><dt>Signalqualität</dt><dd id="wifi-signal">–</dd></div>
-          <div><dt>RSSI</dt><dd id="wifi-rssi">–</dd></div>
-        </dl>
+    <h1>WiFi Connection</h1>
+    <div id="wifi-options-results-wrapper">
+      <section class="container" id="wifi-toggle-container">
+        <h2>Status</h2>
+        <table class="wifi-status">
+          <tbody>
+            <tr><td>Connection:</td><td><span id="wifi_connected">–</span></td></tr>
+            <tr><td>WiFi Network:</td><td><span id="wifi_ssid_selected">–</span></td></tr>
+            <tr><td>IP Address:</td><td><span id="wifi_current_address">–</span></td></tr>
+            <tr><td>Signal quality:</td><td><span id="wifi_signal">–</span></td></tr>
+            <tr><td>RSSI:</td><td><span id="wifi_rssi">–</span></td></tr>
+          </tbody>
+        </table>
+        <h2>Settings</h2>
         <form id="wifi-form" data-endpoint="/api/network/wlan">
-          <h3>Einstellungen</h3>
-          <div class="fields">
-            <label for="wifi-enabled">WLAN aktivieren</label>
-            <span class="switch"><input id="wifi-enabled" name="enabled" type="checkbox" value="1" role="switch"></span>
-          </div>
-          <fieldset id="wifi-fields">
-            <div class="fields">
-              <label for="wifi-ssid">WLAN-Netz</label>
-              <input id="wifi-ssid" name="ssid" type="text" list="wifi-networks" maxlength="32" autocomplete="off" required>
-              <datalist id="wifi-networks"></datalist>
-              <label for="wifi-password">Passwort</label>
-              <input id="wifi-password" name="password" type="password" maxlength="64" autocomplete="new-password">
-              <label class="inline-check" id="wifi-clear-label" hidden>
-                <input type="checkbox" id="wifi-clear-password" name="clearPassword" value="1"> Gespeichertes Passwort löschen
-              </label>
-              <label for="wifi-static">Statische IP</label>
-              <span class="switch"><input id="wifi-static" name="static" type="checkbox" value="1" role="switch"></span>
-            <label for="wifi-address">IP-Adresse</label>
-            <input id="wifi-address" name="address" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-            <label for="wifi-netmask">Subnetzmaske</label>
-            <input id="wifi-netmask" name="netmask" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-            <label for="wifi-gateway">Gateway</label>
-            <input id="wifi-gateway" name="gateway" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-            <label for="wifi-dns1">DNS 1</label>
-            <input id="wifi-dns1" name="dns1" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-            <label for="wifi-dns2">DNS 2</label>
-            <input id="wifi-dns2" name="dns2" type="text" inputmode="decimal" maxlength="15" data-static-ip>
-              <label for="wifi-mac">MAC-Adresse</label>
-              <input id="wifi-mac" type="text" readonly>
-            </div>
-          </fieldset>
-          <div class="actions"><button type="submit" disabled>Speichern</button></div>
+          <table>
+            <tbody>
+            <tr>
+              <td><label for="wifi_enable">Enable WiFi:</label></td>
+              <td><label class="switch">
+                <input type="checkbox" id="wifi_enable" name="enabled" value="1" role="switch">
+                <span class="slider"></span>
+              </label></td>
+            </tr>
+            </tbody>
+          </table>
+          <table id="wifi_input_fields" hidden>
+            <tbody>
+              <tr>
+                <td><label for="wifi_ssid">WiFi Network:</label></td>
+                <td>
+                  <input type="text" id="wifi_ssid" name="ssid" list="wifi_ssid_list"
+                         maxlength="32" autocomplete="off" disabled>
+                  <datalist id="wifi_ssid_list"></datalist>
+                </td>
+              </tr>
+              <tr>
+                <td><label for="wifi_password">Password:</label></td>
+                <td><input type="password" id="wifi_password" name="password"
+                           maxlength="64" autocomplete="new-password" disabled></td>
+              </tr>
+              <tr class="wifi-field-spacing"><td colspan="2"></td></tr>
+            <tr>
+              <td><label for="wifi_dhcp-toggle">Static IP:</label></td>
+              <td><label class="switch">
+                <input type="checkbox" id="wifi_dhcp-toggle" name="static" value="1" role="switch">
+                <span class="slider"></span>
+              </label></td>
+            </tr>
+            <tr>
+              <td><label for="wifi_ip-address">IP Address:</label></td>
+              <td><input type="text" id="wifi_ip-address" name="address"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="wifi_subnet-mask">Subnet Mask:</label></td>
+              <td><input type="text" id="wifi_subnet-mask" name="netmask"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="wifi_gateway">Gateway:</label></td>
+              <td><input type="text" id="wifi_gateway" name="gateway"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="wifi_dns1">DNS 1:</label></td>
+              <td><input type="text" id="wifi_dns1" name="dns1"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="wifi_dns2">DNS 2:</label></td>
+              <td><input type="text" id="wifi_dns2" name="dns2"
+                         inputmode="decimal" maxlength="15" data-ip-field disabled></td>
+            </tr>
+            <tr>
+              <td><label for="wifi_mac-address">MAC Address:</label></td>
+              <td><input type="text" id="wifi_mac-address" readonly></td>
+            </tr>
+            </tbody>
+          </table>
+          <input type="hidden" name="clearPassword" id="wifi_clear_password" value="0">
+          <div class="network-form-actions"><button type="submit" id="wifi_btn_save" disabled>Save</button></div>
           <p class="message" role="status"></p>
         </form>
       </section>
 
-      <section class="container" aria-labelledby="scan-heading">
-        <div class="section-title-row">
-          <h3 id="scan-heading">WLAN-Netze</h3>
-          <button type="button" class="secondary" id="scan-button">Suchen</button>
+      <section class="container" id="wifi-options-results" hidden>
+        <h2>Networks</h2>
+        <div class="wifi-options">
+          <button type="button" id="wifi_rescan_btn">Scan</button>
         </div>
-        <p class="message" id="scan-status" role="status"></p>
-        <table class="scan-table" id="scan-table" hidden>
-          <thead><tr><th>WLAN-Netz</th><th>RSSI</th><th>Schutz</th></tr></thead>
-          <tbody id="scan-results"></tbody>
-        </table>
+        <div class="wifi-scan-results">
+          <p id="wifi_scan_message" class="message" role="status"></p>
+          <div id="wifi_scan_results"></div>
+        </div>
       </section>
     </div>
 
-    <section class="container" aria-labelledby="ap-heading">
-      <h2 id="ap-heading">WLAN Access Point</h2>
-      <dl class="inline-status"><div><dt>IP-Adresse</dt><dd id="ap-current">–</dd></div></dl>
-      <form id="ap-form" data-endpoint="/api/network/ap">
-        <div class="fields">
-          <label for="ap-enabled">Dauerhaft aktiv</label>
-          <span class="switch"><input id="ap-enabled" name="enabled" type="checkbox" value="1" role="switch"></span>
-          <label for="ap-ssid">WLAN-Netz</label>
-          <input id="ap-ssid" name="ssid" type="text" maxlength="32" autocomplete="off" required>
-          <label for="ap-password">Passwort</label>
-          <input id="ap-password" name="password" type="password" minlength="8" maxlength="63" autocomplete="new-password">
-        </div>
-        <div class="actions"><button type="submit" disabled>Speichern</button></div>
-        <p class="message" role="status"></p>
-      </form>
+    <section id="bridge-section" hidden>
+      <h1>WiFi to Ethernet Bridge</h1>
+      <div class="container">
+        <form id="bridge-form" data-endpoint="/api/network/bridge">
+          <table>
+            <tbody>
+              <tr>
+                <td><label for="bridge_enable">Enable Bridge:</label></td>
+                <td><label class="switch">
+                  <input type="checkbox" id="bridge_enable" name="enabled" value="1"
+                         role="switch" aria-describedby="bridge-help" disabled>
+                  <span class="slider"></span>
+                </label></td>
+              </tr>
+              <tr id="bridge-clients-row" hidden>
+                <td>Learned IPv4 clients:</td><td id="bridge-clients"></td>
+              </tr>
+            </tbody>
+          </table>
+          <p id="bridge-help"></p>
+          <button type="submit" id="bridge-save" disabled>Save</button>
+          <p class="message" role="status"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="wifi-ap-section">
+      <h1>WiFi Access Point</h1>
+      <div class="container">
+        <h2>Settings</h2>
+        <form id="ap-form" data-endpoint="/api/network/ap">
+          <table>
+            <tbody>
+              <tr>
+                <td><label for="wifi_ap_ssid">WiFi Network:</label></td>
+                <td><input type="text" id="wifi_ap_ssid" name="ssid" maxlength="32" autocomplete="off" required></td>
+              </tr>
+              <tr id="wifi_ap_address_row" hidden>
+                <td>IP Address:</td><td id="wifi_ap_address"></td>
+              </tr>
+            <tr>
+              <td><label for="wifi_ap_enable">Always ON:</label></td>
+              <td><label class="switch">
+                <input type="checkbox" id="wifi_ap_enable" name="enabled" value="1" role="switch">
+                <span class="slider"></span>
+              </label></td>
+            </tr>
+              <tr id="wifi_ap_protection_row" hidden>
+                <td><label for="wifi_ap_protected">Use Password:</label></td>
+                <td><label class="switch">
+                  <input type="checkbox" id="wifi_ap_protected" name="protected" value="1" role="switch">
+                  <span class="slider"></span>
+                </label></td>
+              </tr>
+              <tr id="wifi_ap_password_row" hidden>
+                <td><label for="wifi_ap_password">WiFi Password:</label></td>
+                <td><input type="password" id="wifi_ap_password" name="password"
+                           minlength="8" maxlength="63" autocomplete="new-password" disabled></td>
+              </tr>
+              <tr>
+                <td colspan="2"><button type="submit" id="wifi_ap_btn_save" disabled>Save</button></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="message" role="status"></p>
+        </form>
+      </div>
     </section>
   </main>
 </body>

@@ -11,10 +11,10 @@ window.Gateway = (() => {
         const response = await fetch(path, { cache: "no-store", ...options });
         if (response.status === 401) {
             location.assign("/login.html");
-            throw new Error("Anmeldung erforderlich.");
+            throw new Error("Login required.");
         }
         if (!response.ok) {
-            throw new Error((await response.text()) || "Anfrage fehlgeschlagen.");
+            throw new Error((await response.text()) || "Request failed.");
         }
         return response.headers.get("content-type")?.includes("application/json")
             ? response.json() : response.text();
@@ -40,8 +40,7 @@ window.Gateway = (() => {
     function setNav() {
         const active = location.pathname === "/network.html"
             ? "network"
-            : location.pathname === "/system.html"
-                ? (location.hash === "#device" ? "device" : "system") : "home";
+            : location.pathname === "/system.html" ? "system" : "home";
         document.querySelectorAll("[data-nav]").forEach(link => {
             if (link.dataset.nav === active) {
                 link.setAttribute("aria-current", "page");
@@ -61,10 +60,9 @@ window.Gateway = (() => {
                 location.assign(response.url);
                 return;
             }
-            if (!response.ok) throw new Error("Navigation ist momentan nicht verfügbar.");
+            if (!response.ok) throw new Error("Navigation is unavailable.");
             bar.innerHTML = await response.text();
             setNav();
-            window.addEventListener("hashchange", setNav);
             await checkConnection();
             setInterval(checkConnection, 6000);
         } catch (error) {
@@ -76,14 +74,11 @@ window.Gateway = (() => {
         if (busy) return;
 
         const connection = document.getElementById("connection-status");
-        const device = document.getElementById("sidebar-device");
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 3500);
         try {
-            const status = await api("/api/status", { signal: controller.signal });
+            await api("/api/status", { signal: controller.signal });
             connection.hidden = true;
-            device.textContent = status.deviceName;
-            device.hidden = !status.deviceName || status.deviceName === "InnoTCP-Gateway";
         } catch {
             if (!busy) connection.hidden = false;
         } finally {
@@ -93,13 +88,13 @@ window.Gateway = (() => {
 
     async function waitForRestart(result, element, versionField) {
         setBusy(true);
-        message(element, result.message || "Das Gateway startet neu.", "ok");
+        message(element, result.message || "The gateway is restarting.", "ok");
         if (result.nextAddress && result.nextAddress !== location.hostname) {
             const address = document.createElement("a");
             address.href = "http://" + result.nextAddress + "/";
             address.textContent = address.href;
-            element.append(" Neue Adresse nach dem Neustart ", address);
-            return;
+            element.append(" New address after restart ", address);
+            return true;
         }
 
         for (let attempt = 0; attempt < 22; attempt += 1) {
@@ -110,21 +105,22 @@ window.Gateway = (() => {
                 const state = await api("/api/health", { signal: controller.signal });
                 if (state.bootId === result.bootId) continue;
                 if (versionField && state[versionField] !== result.version) {
-                    message(element, "Das Gateway läuft wieder. Die erwartete Version wurde nicht erkannt.", "error");
+                    message(element, "The gateway restarted. The expected version was not detected.", "error");
                     setBusy(false);
-                    return;
+                    return false;
                 }
-                message(element, "Das Gateway läuft wieder.", "ok");
+                message(element, "The gateway is online again.", "ok");
                 location.assign(state.uiReady ? "/" : "/recovery");
-                return;
+                return true;
             } catch {
                 // A restart interrupts the HTTP connection for a short time.
             } finally {
                 clearTimeout(timer);
             }
         }
-        message(element, "Neustart noch nicht bestätigt. Die aktuelle IP steht im seriellen Monitor.", "error");
+        message(element, "Restart not confirmed. Check the current IP in the serial monitor.", "error");
         setBusy(false);
+        return false;
     }
 
     loadNavbar();

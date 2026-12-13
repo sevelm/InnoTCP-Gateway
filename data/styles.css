@@ -86,15 +86,17 @@ a:focus-visible, button:focus-visible, input:focus-visible {
     color: white;
 }
 
-.sidebar-footer { margin-top: auto; padding: 1rem 0; }
-.sidebar-footer span.sidebar-device, .connection-status {
-    display: block;
-    padding: 0 1.15rem .65rem;
-    color: #b6d2cf;
-    font-size: .85rem;
-    overflow-wrap: anywhere;
+.connection-status {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 20;
+    background: #ffe0db;
+    color: var(--error);
+    border: 1px solid var(--error);
+    padding: 10px;
+    text-align: center;
+    font-weight: 700;
 }
-.connection-status { color: #ffcabf; }
 
 .main-content { width: 100%; max-width: 1050px; padding: 1.6rem clamp(1rem, 3vw, 2.5rem); }
 h1, h2, h3 { margin: 0; line-height: 1.2; }
@@ -112,10 +114,8 @@ h3:first-child { margin-top: 0; }
     margin-bottom: 1rem;
     box-shadow: 0 2px 6px #173a390b;
 }
-.network-grid, .device-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.device-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .device-layout > div + div { border-left: 1px solid var(--line); padding-left: 1rem; }
-.section-title-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
-.section-title-row h3 { margin: 0; }
 fieldset { margin: .6rem 0 0; border: 0; padding: 0; min-width: 0; }
 .fields {
     display: grid;
@@ -139,31 +139,6 @@ input:not([type="checkbox"]) {
 input[readonly], input:disabled { background: #eaf1f1; color: var(--muted); }
 input[type="checkbox"], progress { accent-color: var(--accent); }
 
-.switch { display: inline-flex; }
-.switch input {
-    appearance: none;
-    width: 2.5rem;
-    height: 1.4rem;
-    margin: 0;
-    padding: 2px;
-    background: #829e9d;
-    border: 1px solid transparent;
-    border-radius: 2rem;
-    cursor: pointer;
-}
-.switch input::before {
-    content: "";
-    display: block;
-    background: white;
-    width: 1rem;
-    height: 1rem;
-    border-radius: 50%;
-    transition: transform 120ms ease;
-}
-.switch input:checked { background: var(--accent); }
-.switch input:checked::before { transform: translateX(1.08rem); }
-.switch input:disabled { opacity: .6; cursor: default; }
-
 button {
     border: 1px solid transparent;
     border-radius: .38rem;
@@ -185,8 +160,6 @@ button.link-button {
     text-align: left;
     text-decoration: underline;
 }
-button.nav-item { border-radius: 0; background: transparent; }
-button.nav-item:hover { background: var(--sidebar-hover); }
 .actions, .update-form { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .85rem; margin-top: .9rem; }
 .update-form input { width: min(100%, 22rem); }
 .update-form label { font-size: .9rem; }
@@ -204,9 +177,6 @@ dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
 .status-table div, .version-table div { padding: .35rem 0; border-bottom: 1px solid #e6eeee; }
 .status-table dt, .version-table dt { min-width: 8rem; }
 .version-table a { margin-left: .55rem; font-weight: 500; }
-.scan-table { width: 100%; margin-top: .6rem; border-collapse: collapse; font-size: .9rem; }
-.scan-table td, .scan-table th { padding: .45rem; border-bottom: 1px solid var(--line); text-align: left; }
-.scan-table td:first-child { overflow-wrap: anywhere; }
 #device { scroll-margin-top: 1rem; }
 
 .login-page { display: grid; place-items: center; background: var(--sidebar); padding: 1rem; }
@@ -240,20 +210,13 @@ dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
     white-space: nowrap;
 }
 
-@media (max-width: 920px) {
-    .network-grid { grid-template-columns: 1fr; gap: 0; }
-}
-
 @media (max-width: 700px) {
     .app { display: block; }
     .sidebar { min-height: 0; position: relative; }
     .brand { padding: .75rem 1rem; }
-    .sidebar nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .sidebar nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .nav-item { justify-content: center; border-left: 0; border-bottom: 3px solid transparent; padding: .65rem .25rem; gap: .3rem; font-size: .82rem; }
     .nav-item img { width: 16px; height: 16px; }
-    .sidebar-footer { display: flex; align-items: center; gap: .8rem; padding: .35rem .75rem; }
-    .sidebar-footer form { margin-left: auto; }
-    .sidebar-footer span.sidebar-device, .connection-status { padding: 0; }
     .device-layout { grid-template-columns: 1fr; }
     .device-layout > div + div { border: 0; border-top: 1px solid var(--line); padding: 1rem 0 0; }
 }
@@ -261,4 +224,122 @@ dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
 @media (max-width: 365px) {
     .fields { grid-template-columns: minmax(92px, 7rem) minmax(0, 1fr); }
     .sidebar nav a { flex-direction: column; }
+}
+
+.file-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.file-picker input.sr-only { width: 1px; min-height: 0; }
+.file-picker-button {
+    border: 1px solid var(--line);
+    border-radius: .25rem;
+    background: #e3efed;
+    padding: .3rem .6rem;
+    cursor: pointer;
+}
+.file-picker input:focus-visible + label {
+    outline: 2px solid #208578;
+    outline-offset: 3px;
+}
+.file-name { color: var(--muted); overflow-wrap: anywhere; }
+
+/* Network layout from InnoChargeLC, using the Gateway colors. */
+.network-page { font: 16px Arial, sans-serif; }
+.network-page .main-content { max-width: none; padding: 20px; }
+.network-page .container {
+    border: 1px solid var(--line);
+    border-radius: 0;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 4px #173a391a;
+}
+.network-page h1, .network-page h2 { color: var(--muted); letter-spacing: normal; }
+.network-page h1 { margin: .67em 0; font-size: 2em; }
+.network-page h2 { margin: .83em 0; font-size: 1.5em; }
+.network-page table { width: auto; border-collapse: collapse; }
+.network-page td { padding: 10px; vertical-align: middle; }
+.network-page table input[type="text"], .network-page table input[type="password"] {
+    width: 100%;
+    height: 34px;
+    min-height: 0;
+    padding: 8px;
+    border-radius: 4px;
+    font-size: 14px;
+}
+.network-page button:not(.link-button) { padding: 15px; border-radius: 4px; font-weight: 400; }
+.network-page .switch {
+    position: relative;
+    display: inline-block;
+    width: 40px;
+    height: 24px;
+    vertical-align: middle;
+}
+.network-page .switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.network-page .slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 24px;
+    background: #829e9d;
+    pointer-events: none;
+    transition: background 120ms ease;
+}
+.network-page .slider::before {
+    content: "";
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    left: 4px;
+    bottom: 4px;
+    border-radius: 50%;
+    background: white;
+    transition: transform 120ms ease;
+}
+.network-page .switch input:checked + .slider { background: var(--accent); }
+.network-page .switch input:disabled + .slider { opacity: .55; }
+.network-page .switch input:disabled { cursor: default; }
+.network-page #bridge-help { max-width: 46rem; line-height: 1.45; }
+.network-page #ethernet-bridge-status { font-weight: 700; }
+.network-page .switch input:checked + .slider::before { transform: translateX(16px); }
+.network-page .switch input:focus-visible + .slider { outline: 2px solid #208578; outline-offset: 3px; }
+
+#wifi-options-results-wrapper { display: flex; justify-content: space-between; gap: 20px; }
+#wifi-toggle-container, #wifi-options-results { flex: 1 1 0; }
+.wifi-status span { font-weight: 700; }
+.wifi-field-spacing { height: 80px; }
+.network-form-actions { margin-top: 10px; }
+.wifi-options { margin-right: 20px; }
+.network-page .wifi-options button { padding: 10px 15px; }
+.network-page .wifi-scan-results table { width: 100%; margin-top: 10px; }
+.wifi-scan-results th, .network-page .wifi-scan-results td {
+    border: 1px solid var(--line);
+    padding: 8px;
+    font-size: 14px;
+    text-align: left;
+}
+.wifi-scan-results th { background: var(--base); }
+#wifi_scan_message { font-style: italic; }
+
+.network-page .popup-content {
+    max-width: min(32rem, 92vw);
+    line-height: 1.45;
+    padding: 20px;
+    border: 0;
+    border-radius: 10px;
+    text-align: center;
+    box-shadow: 0 4px 6px #173a391a;
+}
+.network-page .popup-content::backdrop { background: #0008; }
+.network-page .popup-content button { margin: 10px; padding: 10px 20px; border-radius: 5px; }
+
+@media (max-width: 700px) {
+    #wifi-options-results-wrapper { display: block; }
+    .network-page .main-content { padding: 12px; }
+    .network-page .container { padding: 12px; }
+    .network-page td { padding: 8px 5px; }
 }

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Anmelden · InnoTCP-Gateway</title>
+  <title>Login · InnoTCP-Gateway</title>
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/styles.css">
   <script src="/login.js" defer></script>
@@ -13,17 +13,17 @@
     <h1 class="login-brand"><span class="brand-mark"><img src="/innologo.svg" alt=""></span><span>InnoTCP-Gateway</span></h1>
     <form method="post" action="/login">
       <label for="username" class="login-input-row">
-        <img src="/login_user.png" alt=""><span class="sr-only">Benutzername</span>
+        <img src="/login_user.png" alt=""><span class="sr-only">Username</span>
         <input type="text" id="username" name="username" value="admin" required maxlength="32"
-               placeholder="Benutzername" autocomplete="username" autofocus>
+               placeholder="Username" autocomplete="username" autofocus>
       </label>
       <label for="password" class="login-input-row">
-        <img src="/login_lock.png" alt=""><span class="sr-only">Passwort</span>
+        <img src="/login_lock.png" alt=""><span class="sr-only">Password</span>
         <input type="password" id="password" name="password" required maxlength="32"
-               placeholder="Passwort" autocomplete="current-password">
+               placeholder="Password" autocomplete="current-password">
       </label>
       <p class="message" id="login-error" role="alert"></p>
-      <button type="submit">Anmelden</button>
+      <button type="submit">Login</button>
     </form>
   </main>
 </body>
