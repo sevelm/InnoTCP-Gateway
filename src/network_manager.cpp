@@ -8,7 +8,7 @@
 #include "ethernet_bridge.hpp"
 #include "hardware_profile.hpp"
 
-#if __has_include("wifi_config.local.hpp")
+#ifdef INNOTCP_LOCAL_WIFI_CONFIG
 #include "wifi_config.local.hpp"
 #else
 #define INNOTCP_WIFI_SSID ""

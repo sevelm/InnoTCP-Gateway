@@ -1,14 +1,11 @@
 "use strict";
 
 (() => {
-    const releaseApi = "https://api.github.com/repos/sevelm/InnoTCP-Gateway/releases/latest";
-    const artifactNames = {
-        ui: /^UI_InnoTCPGateway_Fw_(V\.\d{4}\.\d{2}\.\d{2}-\d{3})\.bin$/,
-        main: /^MAIN_InnoTCPGateway_Fw_(V\.\d{4}\.\d{2}\.\d{2}-\d{3})\.bin$/,
-    };
+    const githubRaw = "https://raw.githubusercontent.com/sevelm/InnoTCP-Gateway/main";
+    const versionFormat = /^V\.\d{4}\.\d{2}\.\d{2}-\d{3}$/;
     const types = {
-        ui: { route: "/uploadui", versionField: "uiVersion" },
-        main: { route: "/uploadfw", versionField: "firmwareVersion" },
+        ui: { route: "/uploadui", versionField: "uiVersion", file: "VersionUi.txt", prefix: "UI_InnoTCPGateway_Fw_" },
+        main: { route: "/uploadfw", versionField: "firmwareVersion", file: "VersionMain.txt", prefix: "MAIN_InnoTCPGateway_Fw_" },
     };
     const deviceName = document.getElementById("device-name");
     const localDateTime = document.getElementById("device-date-time");
@@ -18,30 +15,26 @@
         document.getElementById(id).textContent = value || "–";
     }
 
-    async function loadRelease() {
+    async function loadLatest(kind) {
+        const { file, prefix } = types[kind];
+        const id = kind + "-latest";
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5000);
+        const timer = setTimeout(() => controller.abort(), 8000);
+        const options = { cache: "no-store", signal: controller.signal, referrerPolicy: "no-referrer" };
         try {
-            const response = await fetch(releaseApi, { cache: "no-store", signal: controller.signal });
-            if (response.status === 404) {
-                showText("ui-latest", "No release");
-                showText("main-latest", "No release");
-                return;
-            }
-            if (!response.ok) return;
-            const release = await response.json();
+            const response = await fetch(githubRaw + "/" + file, options);
+            if (!response.ok) throw new Error("Cannot read version");
+            const version = (await response.text()).trim();
+            if (!versionFormat.test(version)) throw new Error("Invalid version");
 
-            for (const kind of Object.keys(artifactNames)) {
-                const image = release.assets.find(asset => artifactNames[kind].test(asset.name));
-                if (!image) continue;
-                showText(kind + "-latest", image.name.match(artifactNames[kind])[1]);
-                if (image.browser_download_url.startsWith(
-                    "https://github.com/sevelm/InnoTCP-Gateway/releases/download/")) {
-                    document.getElementById(kind + "-download").href = image.browser_download_url;
-                }
-            }
+            // A version file alone does not mean that its image was pushed.
+            const url = githubRaw + "/build/" + prefix + version + ".bin";
+            const image = await fetch(url, { ...options, method: "HEAD" });
+            if (image.status === 404) return showText(id, "No build");
+            if (!image.ok) throw new Error("Cannot check image");
+            showText(id, version);
         } catch {
-            // Installed versions and manual updates work without internet access.
+            showText(id, "Unavailable");
         } finally {
             clearTimeout(timer);
         }
@@ -87,7 +80,9 @@
         const report = document.getElementById(kind + "-message");
         const progress = document.getElementById(kind + "-progress");
         const file = input.files[0];
-        if (!file || !artifactNames[kind].test(file.name) || file.size === 0) {
+        const prefix = types[kind].prefix;
+        if (!file || file.size === 0 || !file.name.startsWith(prefix) ||
+            !file.name.endsWith(".bin") || !versionFormat.test(file.name.slice(prefix.length, -4))) {
             Gateway.message(report, "Select a matching InnoTCP-Gateway image.", "error");
             return;
         }
@@ -203,5 +198,6 @@
     setInterval(() => {
         if (!changing) refreshDevice().catch(() => {});
     }, 5000);
-    loadRelease();
+    loadLatest("ui");
+    loadLatest("main");
 })();

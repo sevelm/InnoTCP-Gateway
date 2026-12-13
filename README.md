@@ -11,7 +11,7 @@ In VS Code den Projektordner oder [InnoTCP-Gateway.code-workspace](src/InnoTCP-G
 | Hauptfirmware | Build Firmware | `MAIN_InnoTCPGateway_Fw_<Version>.bin` |
 | Weboberfläche | Build Web-UI | `UI_InnoTCPGateway_Fw_<Version>.bin` |
 
-`VersionMain.txt` und `VersionUi.txt` bestimmen die Versionen und Namen der erzeugten Dateien. Firmware und SPIFFS-Image können separat aktualisiert werden.
+`VersionMain.txt` und `VersionUi.txt` bestimmen die Versionen und Namen der erzeugten Dateien. Firmware und SPIFFS-Image können separat aktualisiert werden. Ist `include/wifi_config.local.hpp` vorhanden, exportiert PlatformIO die Hauptfirmware wegen der möglichen WLAN-Zugangsdaten nur nach `build/local/`. Git ignoriert diesen Unterordner.
 
 ## Erstinbetriebnahme
 
@@ -87,6 +87,14 @@ Bei **Blocked** die Verbindung zum Haus-LAN entfernen und das Kabel am Gateway k
 2. **Update** bestätigen. Die Anzeige verfolgt die Übertragung und prüft nach dem Neustart die erwartete Version.
 3. Wenn sich die Weboberfläche wegen eines fehlenden oder beschädigten SPIFFS-Abbilds nicht öffnen lässt, am Gateway den Pfad `/recovery` öffnen und das Web-UI-Abbild nach der Anmeldung erneut einspielen.
 
-Für den Wechsel von der alten Statusseite auf diese Weboberfläche die Firmware und das neue Web-UI-Abbild zusammen einspielen. Der Download-Bereich liest die Versionen aus den Dateien des aktuellen GitHub-Releases. Ein Release enthält die beiden versionierten BIN-Dateien mit ihren Originalnamen. Vor einem Release lassen sich die lokal gebauten Dateien aus `build/` direkt verwenden. [https://github.com/sevelm/InnoTCP-Gateway/releases](https://github.com/sevelm/InnoTCP-Gateway/releases)
+Für den Wechsel von der alten Statusseite beide Abbilder einspielen. Ab Web-UI `V.2026.12.13-005` liest **System → Latest** die Dateien `VersionMain.txt` und `VersionUi.txt` von `main` und prüft, ob die jeweilige BIN-Datei online ist. **No build** bedeutet, dass die zur Versionsnummer passende Datei fehlt. **Unavailable** bedeutet, dass der Browser die Online-Version nicht ermitteln konnte. Lokale Updates sind weiterhin möglich.
 
-Die Weboberfläche verwendet HTTP im lokalen Netz. Geräteeinstellungen und Anmeldedaten liegen auf dem Board. Quellcode, Projektdateien und UI-Assets werden versioniert, lokale Hardwareunterlagen, Zugangsdaten und Build-Zwischendateien bleiben im Arbeitsordner.
+Beide **Download**-Links öffnen den Ordner [https://github.com/sevelm/InnoTCP-Gateway/tree/main/build](https://github.com/sevelm/InnoTCP-Gateway/tree/main/build). Dort die passende BIN-Datei mit der unter **Latest** angezeigten Version auswählen und über **Download raw file** herunterladen.
+
+### Neue Version auf GitHub bereitstellen
+
+1. Für jede geänderte Komponente die Versionsnummer in `VersionMain.txt` oder `VersionUi.txt` erhöhen. Bereits veröffentlichte Dateinamen beibehalten und für neue Builds eine neue Nummer verwenden.
+2. Den zugehörigen PlatformIO-Build ausführen. Für die öffentliche Hauptfirmware ohne lokale WLAN-Konfiguration bauen. Die versionierten BIN-Dateien aus `build/` prüfen.
+3. Die geänderten Versionsdateien, Quelltexte und zugehörigen BIN-Dateien zusammen committen und auf `main` pushen. Die Systemseite erkennt die Dateien anschließend ohne separates GitHub-Release.
+
+Die Weboberfläche verwendet HTTP im lokalen Netz. Geräteeinstellungen und Anmeldedaten liegen auf dem Board. Lokale Hardwareunterlagen, Zugangsdaten und Build-Zwischendateien bleiben im Arbeitsordner.
