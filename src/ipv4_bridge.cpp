@@ -64,19 +64,31 @@ uint8_t *dhcpMessage(uint8_t *ip) {
     return nullptr;
 }
 
-uint8_t dhcpType(const uint8_t *message) {
+uint8_t dhcpType(const uint8_t *message, char *hostname = nullptr) {
     const uint8_t *end = message - 8 + read16(message - 4);
     const uint8_t *option = message + 240;
+    uint8_t type = 0;
     while (option < end) {
         const uint8_t code = *option++;
         if (code == 0) continue;
         if (code == 255 || option == end) break;
         const unsigned length = *option++;
         if (length > static_cast<unsigned>(end - option)) break;
-        if (code == 53 && length == 1) return *option;
+        if (code == 53 && length == 1) type = *option;
+        if (hostname && code == 12 && length && length < sizeof(IPv4Bridge::Client::host)) {
+            bool valid = true;
+            for (unsigned i = 0; i < length; ++i) {
+                const uint8_t c = option[i];
+                if (c < 32 || c > 126) valid = false;
+            }
+            if (valid) {
+                memcpy(hostname, option, length);
+                hostname[length] = '\0';
+            }
+        }
         option += length;
     }
-    return 0;
+    return type;
 }
 
 void requestBroadcastReply(uint8_t *message) {
@@ -103,11 +115,16 @@ void IPv4Bridge::start(const uint8_t *stationMac, const uint8_t *portMac,
     netmask = mask;
     gateway = router;
     probeTarget = router ? router : ip;
+    stop();
+    currentState = State::Checking;
+}
+
+void IPv4Bridge::stop() {
+    currentState = State::Waiting;
     sequence = 0;
     for (auto &client : clients) {
         client = Client{};
     }
-    currentState = State::Checking;
 }
 
 void IPv4Bridge::makeProbe(uint8_t (&frame)[42]) const {
@@ -125,6 +142,14 @@ void IPv4Bridge::makeProbe(uint8_t (&frame)[42]) const {
     memcpy(frame + 22, ethernetMac, macSize);
     write16(frame + 38, probeTarget >> 16);
     write16(frame + 40, probeTarget);
+}
+
+bool IPv4Bridge::makeClientProbe(uint32_t address, uint8_t (&frame)[42]) const {
+    if (currentState != State::Active || !isHost(address) || findAddress(address)) return false;
+    makeProbe(frame);
+    write16(frame + 38, address >> 16);
+    write16(frame + 40, address);
+    return true;
 }
 
 void IPv4Bridge::finishCheck() {
@@ -155,8 +180,8 @@ IPv4Bridge::Client &IPv4Bridge::remember(const uint8_t *mac, uint32_t address) {
         for (auto &entry : clients) {
             if (entry.lastSeen < client->lastSeen) client = &entry;
         }
+        *client = Client{};
         memcpy(client->mac, mac, macSize);
-        client->ip = 0;
     }
     if (address && client->ip != address) {
         for (auto &entry : clients) {
@@ -202,9 +227,12 @@ IPv4Bridge::Route IPv4Bridge::fromEthernet(uint8_t *frame, size_t length) {
         const uint32_t sender = read32(packet + 14);
         const uint32_t target = read32(packet + 24);
         checkSource(sourceMac, sender);
-        if (currentState != State::Active || (sender && !isHost(sender))) return Route::Drop;
+        if ((currentState != State::Active && currentState != State::Checking) ||
+            (sender && !isHost(sender))) return Route::Drop;
+        // A quiet device may only announce its IP once, immediately at link-up.
+        // Learn locally during the loop check, but never forward before it passes.
         if (sender) remember(sourceMac, sender);
-        if (sameMac(frame, ethernetMac)) return Route::Drop;
+        if (currentState != State::Active || sameMac(frame, ethernetMac)) return Route::Drop;
         if (target == stationIp) return Route::Local;
         if (target != sender && findAddress(target)) return Route::Drop;
         memcpy(packet + 8, wifiMac, macSize);
@@ -214,15 +242,17 @@ IPv4Bridge::Route IPv4Bridge::fromEthernet(uint8_t *frame, size_t length) {
         checkSource(sourceMac, sender);
         uint8_t *dhcp = dhcpMessage(packet);
         if (dhcp && dhcp[0] == 2) currentState = State::Loop;
-        if (currentState != State::Active) return Route::Drop;
+        if (currentState != State::Active && currentState != State::Checking) return Route::Drop;
         if (dhcp) {
             if (!sameMac(dhcp + 28, sourceMac)) return Route::Drop;
+            if (currentState == State::Checking) return Route::DeferDhcp;
             auto &client = remember(sourceMac, isHost(sender) ? sender : 0);
-            if (dhcpType(dhcp) == 7) client.ip = 0; // RELEASE
+            if (dhcpType(dhcp, client.host) == 7) client.ip = 0; // RELEASE
             requestBroadcastReply(dhcp);
         } else {
             if (!isHost(sender)) return Route::Drop;
             remember(sourceMac, sender);
+            if (currentState != State::Active) return Route::Drop;
             if (target == stationIp) return Route::Local;
             if (findAddress(target)) return Route::Drop;
         }

@@ -17,10 +17,28 @@
 
 namespace {
 constexpr char hostname[] = "innotcp-gateway";
-constexpr char settingsKey[] = "network_v2";
-constexpr char legacyKey[] = "network_v1";
+constexpr char settingsKey[] = "network_v3";
 NetworkSettings networkSettings;
 bool ethernetStarted = false;
+
+bool loadPreviousSettings(Preferences &preferences, NetworkSettings &stored) {
+    if (preferences.isKey("network_v2")) {
+        return preferences.getBytes("network_v2", &stored, sizeof(stored)) == sizeof(stored);
+    }
+
+    NetworkSettingsV1 legacy;
+    if (!preferences.isKey("network_v1") ||
+        preferences.getBytes("network_v1", &legacy, sizeof(legacy)) != sizeof(legacy)) {
+        return false;
+    }
+    static_cast<NetworkSettingsV1 &>(stored) = legacy;
+    stored.bridgeEnabled = false;
+    return true;
+}
+
+bool writeSettings(Preferences &preferences, const NetworkSettings &settings) {
+    return preferences.putBytes(settingsKey, &settings, sizeof(settings)) == sizeof(settings);
+}
 
 void loadNetworkSettings() {
     strlcpy(networkSettings.ssid, INNOTCP_WIFI_SSID, sizeof(networkSettings.ssid));
@@ -32,22 +50,28 @@ void loadNetworkSettings() {
         return;
     }
     NetworkSettings stored;
-    if (preferences.isKey(settingsKey) &&
-        preferences.getBytesLength(settingsKey) == sizeof(stored) &&
-        preferences.getBytes(settingsKey, &stored, sizeof(stored)) == sizeof(stored)) {
-        networkSettings = stored;
-    } else {
-        NetworkSettingsV1 legacy;
-        if (preferences.isKey(legacyKey) &&
-            preferences.getBytesLength(legacyKey) == sizeof(legacy) &&
-            preferences.getBytes(legacyKey, &legacy, sizeof(legacy)) == sizeof(legacy)) {
-            static_cast<NetworkSettingsV1 &>(networkSettings) = legacy;
-            networkSettings.bridgeEnabled = false;
+    const bool migrate = !preferences.isKey(settingsKey);
+    if (migrate) {
+        if (!loadPreviousSettings(preferences, stored)) {
+            return;
         }
+        // Older versions saved the old AP default even on a LAN-only edit.
+        // Only migrate the factory SSID without a password. V3 honors every OFF.
+        if (!stored.apEnabled && stored.apPassword[0] == '\0' &&
+            strncmp(stored.apSsid, NetworkSettings{}.apSsid, sizeof(stored.apSsid)) == 0) {
+            stored.apEnabled = true;
+            Serial.println("WLAN-AP: Enabled the default InnoTCP-Gateway access point.");
+        }
+    } else if (preferences.getBytes(settingsKey, &stored, sizeof(stored)) != sizeof(stored)) {
+        return;
     }
-    if (!networkSettings.wlanEnabled) {
-        networkSettings.bridgeEnabled = false;
+    if (!stored.wlanEnabled) {
+        stored.bridgeEnabled = false;
     }
+    if (migrate && !writeSettings(preferences, stored)) {
+        Serial.println("Network settings migration could not be saved. Retrying on next boot.");
+    }
+    networkSettings = stored;
 }
 
 esp_ip4_addr_t readIPv4(const char *interfaceKey) {
@@ -133,8 +157,7 @@ const NetworkSettings &getNetworkSettings() {
 
 bool saveNetworkSettings(const NetworkSettings &settings) {
     Preferences preferences;
-    return preferences.begin("gateway") &&
-           preferences.putBytes(settingsKey, &settings, sizeof(settings)) == sizeof(settings);
+    return preferences.begin("gateway") && writeSettings(preferences, settings);
 }
 
 NetworkStatus getNetworkStatus() {

@@ -195,6 +195,18 @@
               </tr>
             </tbody>
           </table>
+          <table id="bridge-devices" aria-label="Wired devices" hidden>
+            <thead>
+              <tr>
+                <th scope="col">Device Name</th>
+                <th scope="col">IP Address</th>
+                <th scope="col">Ethernet MAC</th>
+                <th scope="col">Last Seen</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="bridge-waiting" hidden>Waiting for traffic from a wired device. Open its IP address if you already know it.</p>
           <p id="bridge-help"></p>
           <button type="submit" id="bridge-save" disabled>Save</button>
           <p class="message" role="status"></p>

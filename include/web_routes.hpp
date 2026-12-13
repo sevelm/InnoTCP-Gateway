@@ -17,6 +17,7 @@ bool restartPending();
 bool validFirmwareVersion(const String &version);
 
 void registerNetworkRoutes(AsyncWebServer &server);
+void registerModbusRoutes(AsyncWebServer &server);
 void registerOtaRoutes(AsyncWebServer &server);
 bool updateInProgress();
 bool mountWebUi();

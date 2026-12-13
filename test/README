@@ -1,1 +1,29 @@
-PlatformIO-Tests für die Gateway-Firmware liegen bei Bedarf in diesem Ordner.
+Die beiden C++-Tests laufen lokal ohne angeschlossenes Board. Mit g++ im
+Suchpfad im Projektverzeichnis ausführen. Die Ausgabe landet unter .pio.
+
+    g++ -std=c++11 -Wall -Wextra -Iinclude src/modbus_protocol.cpp src/modbus_transaction.cpp test/test_modbus.cpp -o .pio/test_modbus.exe
+    .\.pio\test_modbus.exe
+    g++ -std=c++11 -Wall -Wextra -Iinclude src/ipv4_bridge.cpp src/bridge_dns.cpp test/test_ipv4_bridge.cpp -o .pio/test_bridge.exe
+    .\.pio\test_bridge.exe
+
+test_modbus ersetzt die seriellen und TCP-Transporte durch simulierte
+Teilnehmer. Er prüft Rahmen, CRC, Grenzwerte, Unit-ID-Umsetzung, Fehler und
+Schreibvorgänge in beiden Richtungen. Er sendet keine Daten an Geräte.
+Ein realer Lesetest über die Home-Seite ist in README.md beschrieben.
+
+Für einen getrennten USB-Prüfstand ohne Netzwerk gibt es rs485_probe.ini.
+Der Build lässt sich mit folgendem Befehl erzeugen.
+
+    pio run --project-conf test/rs485_probe.ini -e rs485_probe
+
+Ein Upload dieser Test-Firmware ersetzt die Gateway-Anwendung auf dem
+ausgewählten Board. Sie nutzt den gleichen RS485-Treiber und reagiert nur
+auf READ mit Zeilenende LF bei 115200 Baud am USB-Port. Ein Aufruf liest
+zwei Eingangsregister ab Adresse 0 von Unit 1 mit 9600 Baud, 8N1. Am Bus
+darf dabei kein zweiter Master aktiv sein. Die Test-Firmware schreibt keine
+Modbus-Register. Danach die reguläre Anwendung für canopus wieder aufspielen.
+
+Für den unabhängigen Vergleich mit HardwareSerial lässt sich in demselben
+Befehl als Umgebung rs485_reference auswählen. Sie sendet den fest hinterlegten
+FC04-Lesebefehl und protokolliert die empfangenen Bytes unverändert in Hex.
+Die beiden Prüfprogramme sind keine OTA-Images für den Produktivbetrieb.

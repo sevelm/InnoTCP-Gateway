@@ -7,11 +7,163 @@
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/styles.css">
   <script src="/common.js" defer></script>
+  <script src="/index.js" defer></script>
 </head>
 <body class="app">
   <aside class="sidebar" id="navbar" aria-label="Sidebar"></aside>
-  <main class="main-content" aria-label="Home">
+  <main class="main-content mb" aria-label="Home">
+    <header class="mb-head">
+      <h1>Modbus Gateway</h1>
+      <span class="mb-state" id="run-state" role="status">Connecting</span>
+    </header>
+    <p id="mb-error" class="message" role="alert"></p>
+    <section class="container mb-overview" aria-label="Gateway status">
+      <div class="mb-head">
+        <div>
+          <h2 id="route">Modbus TCP → Modbus RTU</h2>
+          <div class="mb-hint" id="route-info"></div>
+        </div>
+        <button type="button" class="secondary" id="edit" aria-expanded="false" aria-controls="settings" disabled>
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M1 5h4m5 0h9M1 15h9m5 0h4"/><circle cx="7.5" cy="5" r="2.5"/><circle cx="12.5" cy="15" r="2.5"/>
+          </svg> Gateway settings
+        </button>
+      </div>
+      <form id="settings" hidden autocomplete="off">
+        <div class="mb-grid">
+          <fieldset>
+            <legend>Gateway</legend>
+            <label>Direction
+              <select name="inverse">
+                <option value="0">PLC TCP master → RTU slave</option>
+                <option value="1">PLC RTU master → TCP slave</option>
+              </select>
+            </label>
+            <label id="port-field">Modbus TCP port
+              <input name="port" type="number" min="1" max="65535" required>
+            </label>
+            <div class="mb-target" id="target" hidden>
+              <label>RTU unit ID<input type="number" name="localUnit" min="1" max="254" required></label>
+              <label>TCP unit ID<input type="number" name="targetUnit" min="0" max="255" required></label>
+              <label>Target IPv4 address<input name="targetIp" maxlength="15" inputmode="decimal" placeholder="IPv4"></label>
+              <label>Target TCP port<input name="targetPort" type="number" min="1" max="65535" required></label>
+            </div>
+            <label class="mb-check"><input name="enabled" type="checkbox"> Enable gateway forwarding</label>
+            <label class="mb-check"><input name="exceptions" type="checkbox"> Send gateway exceptions on failure</label>
+            <p class="mb-hint" id="mapping"></p>
+          </fieldset>
+          <fieldset>
+            <legend>RS485 serial port</legend>
+            <div class="mb-target">
+              <label>Baud rate
+                <select name="baud">
+                  <option>300</option><option>600</option><option>1200</option><option>2400</option>
+                  <option>4800</option><option>9600</option><option>14400</option><option>19200</option>
+                  <option>38400</option><option>57600</option><option>115200</option><option>230400</option>
+                </select>
+              </label>
+              <label>Parity<select name="parity"><option value="N">None</option><option value="E">Even</option><option value="O">Odd</option></select></label>
+              <label>Stop bits<select name="stop"><option value="0">Automatic</option><option>1</option><option>2</option></select></label>
+              <label>Timeout (ms)<input name="timeout" type="number" min="1" max="60000" required></label>
+            </div>
+            <label>Inter-frame delay<input name="delay" type="number" min="0" max="254" required></label>
+            <p class="mb-hint">Automatic sends two stop bits and receives one. Delay 0 uses 3.5 characters, 1 adds a 2 ms minimum, and 2–254 adds that many milliseconds.</p>
+          </fieldset>
+        </div>
+        <div class="actions">
+          <button type="submit" id="apply">Save &amp; restart</button>
+          <button type="button" id="cancel" class="secondary">Cancel</button>
+          <button type="button" id="defaults" class="link-button">Load defaults</button>
+        </div>
+        <p class="message" id="settings-message" role="status"></p>
+      </form>
+      <dl class="mb-totals">
+        <div><dt>Successful</dt><dd id="ok">–</dd></div>
+        <div><dt>No response</dt><dd id="timeouts">–</dd></div>
+        <div><dt>Exceptions</dt><dd id="exceptions">–</dd></div>
+        <div><dt>Other errors</dt><dd id="errors">–</dd></div>
+      </dl>
+      <dl class="mb-units">
+        <div><dt>Responding</dt><dd id="responding">–</dd></div>
+        <div><dt>Not responding</dt><dd id="missing">–</dd></div>
+      </dl>
+      <div class="mb-hint" id="diagnostics"></div>
+      <p class="message" data-tone="error" id="line-warning"></p>
+    </section>
 
+    <section class="container" aria-labelledby="test-heading">
+      <div class="mb-head">
+        <h2 id="test-heading">Test request</h2>
+        <button type="button" class="secondary" id="discovery" aria-controls="scan-form" aria-expanded="false" disabled>Scan bus</button>
+      </div>
+      <form id="scan-form" hidden>
+        <p class="mb-hint">Read two input registers at address 0 on each unit. A Modbus exception also confirms a device. Scanning can slow PLC requests.</p>
+        <div class="mb-steps">
+          <label>First ID<input type="number" name="first" min="1" max="254" value="1" required></label>
+          <label>Last ID<input type="number" name="last" min="1" max="254" value="247" required></label>
+          <button type="submit" id="scan-button">Start scan</button>
+          <span id="scan-status" role="status"></span>
+        </div>
+        <progress id="scan-progress" hidden></progress>
+      </form>
+      <form id="manual" autocomplete="off">
+        <div class="mb-request">
+          <label>Unit ID<input type="number" name="unit" min="1" max="254" value="1" required></label>
+          <label>Function
+            <select name="function">
+              <option value="1">01 · Read coils</option>
+              <option value="2">02 · Read discrete inputs</option>
+              <option value="3">03 · Read holding registers</option>
+              <option value="4" selected>04 · Read input registers</option>
+              <option value="5">05 · Write single coil</option>
+              <option value="6">06 · Write single register</option>
+              <option value="15">15 · Write multiple coils</option>
+              <option value="16">16 · Write multiple registers</option>
+            </select>
+          </label>
+          <label>Start address<input type="number" name="address" min="0" max="65535" value="0" required></label>
+          <label>Quantity<input type="number" name="count" min="1" max="125" value="2" required></label>
+          <button type="submit" id="send" disabled>Send request</button>
+        </div>
+        <label id="write-row" hidden>Write values<input name="values" maxlength="4000" placeholder="Comma-separated decimal values"></label>
+        <p id="query-hint" class="mb-hint">Addresses start at 0. Read two registers for one 32-bit value.</p>
+      </form>
+      <p class="message" role="status" id="command-message"></p>
+      <div id="test-result" hidden>
+        <div class="mb-head">
+          <strong id="test-summary"></strong>
+          <label><span class="sr-only">Value format</span>
+            <select id="format">
+              <option value="words">UInt16</option><option value="signed">Int16</option>
+              <option value="float" selected>Float32 · ABCD</option><option value="swap">Float32 · CDAB</option>
+              <option value="double">UInt32 · ABCD</option><option value="raw">Hex</option>
+            </select>
+          </label>
+        </div>
+        <output id="test-values"></output>
+      </div>
+    </section>
+    <section class="container" aria-labelledby="monitor-heading">
+      <div class="mb-head">
+        <h2 id="monitor-heading">Traffic monitor</h2>
+        <div class="mb-tools">
+          <label><span class="sr-only">Log mode</span>
+            <select id="mode"><option value="simple">Simple</option><option value="hex">Hex</option></select>
+          </label>
+          <button class="secondary" type="button" id="pause">Pause</button>
+          <button class="secondary" type="button" id="clear" title="Clear the log, results and counters" disabled>Clear</button>
+        </div>
+      </div>
+      <div class="mb-table">
+        <table>
+          <thead><tr><th>Uptime</th><th>Source</th><th>Unit</th><th>Function</th><th>Request</th><th>Response</th><th>Time</th></tr></thead>
+          <tbody id="traffic"></tbody>
+        </table>
+      </div>
+      <p id="empty-log" class="mb-hint">Waiting for the first request.</p>
+      <p id="log-message" class="message" role="status"></p>
+    </section>
+    <footer class="mb-hint" id="runtime"></footer>
   </main>
 </body>
 </html>

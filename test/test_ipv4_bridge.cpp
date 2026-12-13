@@ -1,4 +1,5 @@
-// Host test: g++ -std=c++11 -Iinclude src/ipv4_bridge.cpp test/test_ipv4_bridge.cpp -o bridge_test
+// Host test: g++ -std=c++11 -Iinclude src/ipv4_bridge.cpp src/bridge_dns.cpp test/test_ipv4_bridge.cpp -o bridge_test
+#include "bridge_dns.hpp"
 #include "ipv4_bridge.hpp"
 
 #include <cassert>
@@ -178,10 +179,79 @@ void checkRecovery(IPv4Bridge &bridge) {
     Frame expired(router, wifi, routerIp, firstIp);
     assert(bridge.fromWiFi(expired.bytes, sizeof(expired.bytes)) == Route::Resolve);
 }
+
+void checkStartup(IPv4Bridge &bridge) {
+    bridge.start(wifi, port, wifiIp, 0xffffff00, routerIp);
+    uint8_t arp[42];
+    bridge.makeProbe(arp);
+    memcpy(arp + 6, first, 6);
+    memcpy(arp + 22, first, 6);
+    put32(arp + 28, firstIp);
+    assert(!bridge.makeClientProbe(secondIp, arp));
+    assert(bridge.fromEthernet(arp, sizeof(arp)) == Route::Drop);
+    assert(bridge.clientCount() == 1);
+    Frame request(second, broadcast, 0, 0xffffffff);
+    request.dhcp(3, second);
+    assert(bridge.fromEthernet(request.bytes, sizeof(request.bytes)) == Route::DeferDhcp);
+    assert(memcmp(request.bytes + 6, second, 6) == 0);
+    bridge.finishCheck();
+    assert(!bridge.makeClientProbe(firstIp, arp));
+    assert(!bridge.makeClientProbe(routerIp, arp));
+    assert(!bridge.makeClientProbe(wifiIp, arp));
+    assert(!bridge.makeClientProbe(0xc0a80111, arp));
+    assert(bridge.makeClientProbe(secondIp, arp));
+    assert(arp[41] == (secondIp & 0xff) && bridge.clientCount() == 1);
+    // Include option 12 after option 53. Data from a later ACK should not erase it.
+    uint8_t extended[sizeof(request.bytes) + 10]{};
+    memcpy(extended, request.bytes, sizeof(request.bytes));
+    put16(extended + 16, sizeof(extended) - 14);
+    put16(extended + 38, sizeof(extended) - 34);
+    uint8_t *opt = extended + 42 + 243;
+    opt[0] = 12;
+    opt[1] = 8;
+    memcpy(opt + 2, "testnode", 8);
+    opt[10] = 255;
+    assert(bridge.fromEthernet(extended, sizeof(extended)) == Route::WiFi);
+    Frame ack(router, broadcast, routerIp, 0xffffffff);
+    ack.dhcp(5, second, secondIp);
+    assert(bridge.fromWiFi(ack.bytes, sizeof(ack.bytes)) == Route::Ethernet);
+    const auto &device = bridge.clientAt(1);
+    assert(device.ip == secondIp && strcmp(device.host, "testnode") == 0);
+    assert(memcmp(device.mac, second, 6) == 0 && bridge.clientCount() == 2);
+    bridge.stop();
+    assert(bridge.clientCount() == 0 && !bridge.clientAt(1).host[0]);
+}
+
+void checkDns() {
+    uint8_t question[64];
+    const uint16_t id = 0x58ab;
+    const size_t n = BridgeDns::query(question, 0xc0a80047, id);
+    const uint8_t expected[] = {2,'7','1',1,'0',3,'1','6','8',3,'1','9','2'};
+    assert(memcmp(question + 12, expected, sizeof(expected)) == 0);
+    const uint8_t answer[] = {0xc0,12, 0,12, 0,1, 0,0,0,9, 0,12, 4,'n','o','d','e',5,'l','o','c','a','l',0};
+    uint8_t packet[128]{};
+    memcpy(packet, question, n);
+    packet[2] = 0x81;
+    packet[3] = 0x80;
+    packet[7] = 1;
+    memcpy(packet + n, answer, sizeof(answer));
+    char host[64]{};
+    const size_t end = n + sizeof(answer);
+    assert(BridgeDns::readName(packet, end, 0xc0a80047, id, host));
+    assert(strcmp(host, "node.local") == 0);
+    assert(!BridgeDns::readName(packet, end, 0xc0a80048, id, host));
+    assert(!BridgeDns::readName(packet, end, 0xc0a80047, id + 1, host));
+    for (size_t i = 0; i < end; ++i) assert(!BridgeDns::readName(packet, i, 0xc0a80047, id, host));
+    packet[n+12] = 0xc0;
+    packet[n+13] = n+12;
+    assert(!BridgeDns::readName(packet, end, 0xc0a80047, id, host));
+}
 }
 
 int main() {
     IPv4Bridge bridge;
+    checkStartup(bridge);
+    checkDns();
     bridge.start(wifi, port, wifiIp, 0xffffff00, routerIp);
     uint8_t probe[42];
     bridge.makeProbe(probe);
@@ -207,5 +277,5 @@ int main() {
     Frame loop(router, broadcast, routerIp, 0xffffffff);
     assert(bridge.fromEthernet(loop.bytes, sizeof(loop.bytes)) == Route::Drop);
     assert(bridge.state() == State::Loop);
-    puts("PASS: loop detection, DHCP, UDP checksum, ARP, IP reassignment, Web UI, unicast and discovery");
+    puts("PASS: startup, DNS, client names, loop detection, DHCP, checksum, ARP, reassignment, Web UI, unicast and discovery");
 }

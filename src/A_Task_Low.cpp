@@ -5,6 +5,7 @@
 #include <freertos/task.h>
 
 #include "A_Task_Low.hpp"
+#include "bridge_clients.hpp"
 #include "ethernet_bridge.hpp"
 #include "network_manager.hpp"
 
@@ -31,6 +32,7 @@ void A_Task_Low(void *) {
         }
 
         if (getNetworkSettings().bridgeEnabled) {
+            BridgeClients::service();
             ESP_LOGI(logTag, "ETH bridge: %s (%u learned IPv4 clients)",
                      bridgeStatusText(status), bridgeClientCount());
         } else {

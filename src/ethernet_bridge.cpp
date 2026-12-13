@@ -12,6 +12,7 @@
 #include <lwip/timeouts.h>
 #include <netif/ethernet.h>
 
+#include "bridge_clients.hpp"
 #include "hardware_profile.hpp"
 
 namespace {
@@ -26,6 +27,9 @@ netif_linkoutput_fn stationOutput = nullptr;
 IPv4Bridge bridge;
 std::atomic<State> reportedState{State::Waiting};
 std::atomic<unsigned> learnedClients{0};
+pbuf *earlyDhcp = nullptr;
+unsigned probes = 0;
+void refreshLink();
 
 bool sendProbe() {
     uint8_t probe[42];
@@ -59,8 +63,14 @@ err_t receiveWiFi(pbuf *packet, netif *input) {
 }
 
 err_t processEthernet(pbuf *packet, netif *input) {
+    // The first frame can precede the periodic link check.
+    if (bridge.state() == State::Waiting) refreshLink();
     if (netif_is_up(input) && bridge.state() != State::Waiting) {
         const Route route = bridge.fromEthernet(static_cast<uint8_t *>(packet->payload), packet->len);
+        if (route == Route::DeferDhcp && !earlyDhcp) {
+            earlyDhcp = packet;
+            return ERR_OK;
+        }
         if (route == Route::Local) {
             return ethernet_input(packet, input);
         }
@@ -103,11 +113,10 @@ err_t sendLocal(netif *output, pbuf *packet) {
     return sent == ESP_OK ? ERR_OK : ERR_IF;
 }
 
-void checkLink(void *) {
+void refreshLink() {
     static uint32_t lastAddress = 0;
     static uint32_t lastRouter = 0;
     static uint32_t lastMask = 0;
-    static unsigned probes = 0;
     // A WiFi stop/start can recreate the lwIP callbacks on this netif.
     if (station->linkoutput && station->linkoutput != sendLocal) {
         stationOutput = station->linkoutput;
@@ -118,26 +127,47 @@ void checkLink(void *) {
     const uint32_t router = lwip_ntohl(netif_ip4_gw(station)->addr);
     const uint32_t mask = lwip_ntohl(netif_ip4_netmask(station)->addr);
     if (!ETH.linkUp() || !netif_is_up(station) || !address || !mask || !stationOutput) {
-        if (bridge.state() != State::Waiting) bridge = IPv4Bridge{};
+        if (bridge.state() != State::Waiting) bridge.stop();
+    } else if (bridge.state() == State::Waiting || address != lastAddress ||
+               router != lastRouter || mask != lastMask) {
+        bridge.start(station->hwaddr, ethernetMac, address, mask, router);
+        lastAddress = address;
+        lastRouter = router;
+        lastMask = mask;
+        probes = 0;
     } else {
-        if (bridge.state() == State::Waiting || address != lastAddress ||
-            router != lastRouter || mask != lastMask) {
-            bridge.start(station->hwaddr, ethernetMac, address, mask, router);
-            lastAddress = address;
-            lastRouter = router;
-            lastMask = mask;
-            probes = 0;
-        }
-        if (bridge.state() == State::Checking) {
-            if (probes < 2) {
-                if (sendProbe()) ++probes;
-            } else {
-                bridge.finishCheck();
-            }
+        return;
+    }
+    if (earlyDhcp) {
+        pbuf_free(earlyDhcp);
+        earlyDhcp = nullptr;
+    }
+}
+
+void checkLink(void *) {
+    refreshLink();
+    if (bridge.state() == State::Checking) {
+        if (probes < 2) {
+            if (sendProbe()) ++probes;
+        } else {
+            bridge.finishCheck();
         }
     }
+    if (earlyDhcp && bridge.state() != State::Checking) {
+        pbuf *pending = earlyDhcp;
+        earlyDhcp = nullptr;
+        if (bridge.state() == State::Active) processEthernet(pending, station);
+        else pbuf_free(pending);
+    }
+    const uint32_t candidate = BridgeClients::publish(bridge,
+        lwip_ntohl(netif_ip4_addr(station)->addr), lwip_ntohl(netif_ip4_netmask(station)->addr),
+        lwip_ntohl(netif_ip4_gw(station)->addr));
+    uint8_t probe[42];
+    if (candidate && bridge.makeClientProbe(candidate, probe)) {
+        esp_eth_transmit(ethernet, probe, sizeof(probe));
+    }
     reportedState.store(bridge.state());
-    learnedClients.store(bridge.clientCount());
+    learnedClients.store(bridge.state() == State::Active ? bridge.clientCount() : 0);
     sys_timeout(500, checkLink, nullptr);
 }
 }
@@ -147,6 +177,7 @@ bool startEthernetBridge() {
     if (!wifi) return false;
     station = static_cast<netif *>(esp_netif_get_netif_impl(wifi));
     if (!station) return false;
+    BridgeClients::begin();
 
     // The bridge owns the raw port. Deliberately omit the Ethernet IP stack
     // so only the station and actual wired clients request DHCP leases.

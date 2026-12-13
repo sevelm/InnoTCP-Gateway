@@ -293,6 +293,7 @@ void registerPages() {
     struct Asset { const char *path; const char *type; };
     const Asset assets[] = {
         {"/styles.css", "text/css"}, {"/common.js", "application/javascript"},
+        {"/index.js", "application/javascript"},
         {"/login.js", "application/javascript"}, {"/network.js", "application/javascript"},
         {"/system.js", "application/javascript"}, {"/innologo.svg", "image/svg+xml"},
         {"/dashboard.png", "image/png"}, {"/computer.png", "image/png"},
@@ -435,6 +436,7 @@ void A_Task_Web(void *) {
     registerAuthRoutes(server);
     registerPages();
     registerNetworkRoutes(server);
+    registerModbusRoutes(server);
     registerOtaRoutes(server);
 
     server.on("/api/status", HTTP_GET, sendStatus);

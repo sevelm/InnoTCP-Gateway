@@ -6,6 +6,7 @@
     const bridgeForm = document.getElementById("bridge-form");
     const bridgeEnabled = document.getElementById("bridge_enable");
     const bridgeSave = document.getElementById("bridge-save");
+    const bridgeDevices = document.getElementById("bridge-devices");
     const apForm = document.getElementById("ap-form");
     const ethStatic = document.getElementById("eth_dhcp-toggle");
     const wifiStatic = document.getElementById("wifi_dhcp-toggle");
@@ -74,6 +75,42 @@
         bridgeSave.disabled = bridgeEnabled.disabled || bridgeEnabled.checked === bridgeConfigured;
     }
 
+    function lastSeen(seconds) {
+        if (!Number.isFinite(seconds)) return "–";
+        if (seconds < 10) return "Just now";
+        if (seconds < 60) return seconds + " s ago";
+        if (seconds < 3600) return Math.floor(seconds / 60) + " min ago";
+        if (seconds < 86400) return Math.floor(seconds / 3600) + " h ago";
+        return Math.floor(seconds / 86400) + " d ago";
+    }
+
+    function showBridgeDevices(bridge) {
+        const devices = bridge.active && Array.isArray(bridge.devices) ? bridge.devices : [];
+        bridgeDevices.hidden = !devices.length;
+        document.getElementById("bridge-waiting").hidden = !bridge.active || bridge.clients !== 0;
+        const body = bridgeDevices.tBodies[0];
+        while (body.rows.length > devices.length) body.deleteRow(-1);
+        devices.forEach((device, index) => {
+            let row = body.rows[index];
+            if (!row) {
+                row = body.insertRow();
+                for (const header of bridgeDevices.tHead.rows[0].cells) {
+                    row.insertCell().dataset.label = header.textContent;
+                }
+                const link = document.createElement("a");
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                row.cells[1].append(link);
+            }
+            row.cells[0].textContent = device.name || "–";
+            const link = row.cells[1].firstElementChild;
+            link.textContent = device.ip;
+            link.href = "http://" + device.ip + "/";
+            row.cells[2].textContent = device.mac;
+            row.cells[3].textContent = lastSeen(device.lastSeenSeconds);
+        });
+    }
+
     function setBridgeStatus(bridge, wlan) {
         // The UI can be installed before the matching main firmware.
         if (!bridge) return;
@@ -94,9 +131,10 @@
         else address.removeAttribute("href");
         document.getElementById("bridge-clients-row").hidden = !bridge.active;
         document.getElementById("bridge-clients").textContent = bridge.clients;
+        showBridgeDevices(bridge);
         document.getElementById("bridge-help").textContent = bridgeEnabled.disabled
             ? "Connect to WiFi to enable the bridge."
-            : "Connect RJ45 to a device or a separate switch. The home router assigns IPv4 addresses over WiFi.";
+            : "Connect RJ45 to a device or a separate switch. DHCP clients get their address from the home router.";
     }
 
     function toggleWifiInputFields() {
